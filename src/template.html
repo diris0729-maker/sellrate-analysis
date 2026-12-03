@@ -432,7 +432,10 @@ let DEFS_ON = localStorage.getItem('sellrate-defs-open') === '1';
 function showDefs(){ $('defs').hidden = !DEFS_ON; $('defsBtn').textContent = DEFS_ON ? '📖 隱藏欄位定義說明' : '📖 顯示欄位定義說明'; if (DEFS_ON) renderDefs(); }
 $('defsBtn').addEventListener('click', () => { DEFS_ON = !DEFS_ON; localStorage.setItem('sellrate-defs-open', DEFS_ON ? '1' : '0'); showDefs(); });
 const NUMK = ['inQ','pre','rate','catRate','ratio','catAvg','open','post','cur','tot','totRate','days','curRate','dayRate','catDay','dayRatio'];
-let sortK = 'c', sortDir = 1;
+// 顯示偏好（排序、篩選、分頁、欄位面板）：每次開啟延續上次的選擇
+let VP = loadObj('sellrate-view-v1', {});
+const saveVP = () => saveObj('sellrate-view-v1', VP);
+let sortK = VP.sortK || 'c', sortDir = VP.sortDir || 1;
 function sortRows(rows, k, dir){
   return rows.sort((a,b) => {
     const x = a[k], y = b[k];
@@ -485,7 +488,8 @@ function renderColPanel(){
       : `<label><input type="checkbox" data-col="${k}"${COLHIDE[k] ? '' : ' checked'}>${t}</label>`).join('') + '</div>').join('')
     + `<div class="bar"><button id="colAll">全部顯示</button><span class="sub">已隱藏 ${n} 欄。勾選要顯示的欄位，設定會保存在此瀏覽器；也可搭配表頭上方的群組收合。下載的 CSV 仍包含全部欄位。</span></div>`;
 }
-$('colBtn').addEventListener('click', () => { const p = $('colPanel'); p.hidden = !p.hidden; $('colBtn').classList.toggle('pri', !p.hidden); if (!p.hidden) renderColPanel(); });
+function showColPanel(on){ const p = $('colPanel'); p.hidden = !on; $('colBtn').classList.toggle('pri', on); if (on) renderColPanel(); }
+$('colBtn').addEventListener('click', () => { VP.colPanel = $('colPanel').hidden; saveVP(); showColPanel(VP.colPanel); });
 $('colPanel').addEventListener('change', e => {
   const cb = e.target.closest('input[data-col]'); if (!cb) return;
   if (cb.checked) delete COLHIDE[cb.dataset.col]; else COLHIDE[cb.dataset.col] = true;
@@ -704,6 +708,7 @@ function initControls(){
   $('fSeason').innerHTML = SEASONS.map(x => `<option value="${x}"${x === S.season ? ' selected' : ''}>${x}${DATASETS[x] ? '' : '（尚無資料）'}</option>`).join('');
   if (!S.cutoff) S.cutoff = defaultCutoff();
   $('fCat').innerHTML = '<option value="" selected>全部</option><option value="__noOther">全部（不含其他）</option>' + CAT_KEYS.map(k => `<option value="${k}">${catName(k)}</option>`).join('');
+  for (const id of ['fCat','fGrp','fCur']) if (VP[id] != null && [...$(id).options].some(o => o.value === VP[id])) $(id).value = VP[id];
   const ds = DATA.sales.map(r => r[1]).filter(Boolean);
   $('src').textContent = !ds.length ? `${S.season}：尚無資料（日後由資料庫直接取得）` : `${S.season}　·　資料：${SRC}　·　銷售日期 ${ymd(Math.min(...ds))} ~ ${ymd(Math.max(...ds))}　·　入庫 ${DATA.inv.length.toLocaleString()} 款`;
   fillInputs();
@@ -807,7 +812,7 @@ $('tR').addEventListener('click', e => {
   document.querySelector('.tab[data-t="detail"]').click();
   $('step2').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
-['fCat','fGrp','fCur'].forEach(id => $(id).addEventListener('change', render));
+['fCat','fGrp','fCur'].forEach(id => $(id).addEventListener('change', () => { VP[id] = $(id).value; saveVP(); render(); }));
 $('fQ').addEventListener('input', render);
 function keepScroll(fn){ const box = document.querySelector('#v-detail .tbl'), t = box.scrollTop, l = box.scrollLeft; fn(); box.scrollTop = t; box.scrollLeft = l; }
 $('tD').addEventListener('click', e => {
@@ -817,6 +822,7 @@ $('tD').addEventListener('click', e => {
   if (gth) { const g = gth.dataset.grp; COLGRP[g] = !COLGRP[g]; saveObj('sellrate-colgrp-v1', COLGRP); keepScroll(() => renderDetail(last.rows.slice())); return; }
   const th = e.target.closest('th'); if (!th || !th.dataset.k) return;
   const k = th.dataset.k; if (sortK === k) sortDir = -sortDir; else { sortK = k; sortDir = NUMK.includes(k) ? -1 : 1; }
+  VP.sortK = sortK; VP.sortDir = sortDir; saveVP();
   renderDetail(last.rows.slice());
 });
 $('tD').addEventListener('change', e => {
@@ -835,6 +841,7 @@ $('tD').addEventListener('change', e => {
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
   ['detail','sum','rounds'].forEach(t => $('v-' + t).hidden = t !== b.dataset.t);
+  VP.tab = b.dataset.t; saveVP();
 }));
 
 // ---------- CSV ----------
@@ -868,6 +875,8 @@ $('csv3').addEventListener('click', () => csv(`本期分組總覽_${BU()}.csv`, 
   last.rounds.map(o => [o.name, o.end, o.n2, o.m2, o.d2 === '' ? '' : o.d2 > 0 ? '≥' + o.d2 : '不限', o.A, o.B, o.C, o.dn, o.dt, o.post, o.rate === '' ? '' : r4(o.rate), o.state === '🔒' ? '已鎖定' : o.state])));
 
 initControls(); apply(false);
+if (VP.colPanel) showColPanel(true);
+if (VP.tab && VP.tab !== 'detail') { const tb = document.querySelector(`.tab[data-t="${VP.tab}"]`); if (tb && !tb.hidden) tb.click(); }
 </script>
 </body>
 </html>
