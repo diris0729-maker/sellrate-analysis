@@ -518,7 +518,7 @@ function renderDetail(rows){
   const rowHtml = i => {
     let h = `<tr${on2 && i.skip ? ' class="skip"' : ''}><td class="l s0">${i.brand}</td><td class="l s1">${esc(i.c)}${i.noInv?' <span class="muted" title="無入庫紀錄">*</span>':''}</td><td class="l">${catName(i.cat)}</td>
       <td>${fmt(i.inQ)}</td><td class="${i.pre<0?'neg':''}">${fmt(i.pre)}</td><td>${pct(i.rate)}</td>
-      <td class="muted">${pct(i.catRate)}</td><td>${rx(i.ratio)}</td><td class="l muted">${i.g0}</td><td class="muted">${i.catAvg == null ? '—' : i.catAvg.toFixed(1)}</td>
+      <td class="muted">${pct(i.catRate)}</td><td>${rx2(i.ratio)}</td><td class="l muted">${i.g0}</td><td class="muted">${i.catAvg == null ? '—' : i.catAvg.toFixed(1)}</td>
       <td class="l">${!L && i.gCalc !== '—' ? ovrSel('pre', i.c, i.g, i.gCalc, i.gMan) : pill(i.g)}${L && i.g !== '—' ? ' <span title="已鎖定">🔒</span>' : ''}${L && i.gMan ? manTag(i.gCalc) : ''}${i.up && !L && !i.gMan ? ' <span class="sub" style="color:var(--a)" title="前期銷量 ≥ 類別平均銷量 × ' + P1().k + '">▲銷量提升</span>' : ''}</td>
       <td class="${i.open<0?'neg':''}">${fmt(i.open)}</td>`;
     if (on2) {
@@ -860,7 +860,7 @@ $('csv').addEventListener('click', () => {
   const hist = L ? L.rounds.map((R, i) => `${rName(i).replace(/\s/g,'')}分類(~${R.end})`) : [];
   const h2 = on2 ? ['本次','本次截止日','累計本期銷售件數','本期庫存','累銷件數','總銷率','上市天數','上市天數暫估','本期銷率','天銷率','類別平均天銷率','天銷率對比值','上市天數條件','列入分類','區塊','天銷率分組','基準分類','本次分類','本次手動調整','本次降級'] : [];
   csv(`貨號明細_${last.tag}.csv`, h1.concat(on2 ? hist.slice(0, CUR.idx) : hist, h2), rows.map(i => {
-    const r = [i.brand, i.c, catName(i.cat), i.inQ, i.pre, r4(i.rate), r4(i.catRate), r4(i.ratio), i.g0, i.catAvg == null ? '' : Math.round(i.catAvg*10)/10, i.up ? '是' : '', i.g, i.gMan ? '是(原' + i.gCalc + ')' : '', i.open];
+    const r = [i.brand, i.c, catName(i.cat), i.inQ, i.pre, r4(i.rate), r4(i.catRate), rd2(i.ratio), i.g0, i.catAvg == null ? '' : Math.round(i.catAvg*10)/10, i.up ? '是' : '', i.g, i.gMan ? '是(原' + i.gCalc + ')' : '', i.open];
     const hr = L ? L.rounds.map((R, k) => i.hist ? i.hist[k] : '') : [];
     const r2 = on2 ? [rName(CUR.idx).replace(/\s/g,''), CUR.end, i.post, i.cur, i.tot, r4(i.totRate), i.days, i.daysEst ? '是' : '', r4(i.curRate), r6(i.dayRate), r6(i.catDay), rd2(i.dayRatio), CUR.d2 > 0 ? '≥' + CUR.d2 : '不限', i.skip ? '否(維持前次)' : '是', i.sec === 1 ? '建議調整分組' : '未達上市天數或建議不變', i.dg, i.base, i.cg, i.cgMan ? '是(原' + i.cgCalc + ')' : '', i.down ? '是' : ''] : [];
     return r.concat(on2 ? hr.slice(0, CUR.idx) : hr, r2);
