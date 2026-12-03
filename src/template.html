@@ -110,6 +110,9 @@ button:disabled,input:disabled,select:disabled{opacity:.6;cursor:not-allowed}
 input.days{width:62px;padding:2px 5px;text-align:right}
 input.days.est{color:var(--muted);font-style:italic}
 td.hist{background:var(--surface2)}
+tr.sec{cursor:pointer}
+tr.sec:hover td{background:var(--accent-soft)}
+tr.sec .tog{color:var(--accent);display:inline-block;width:1em}
 tr.sec td{position:sticky;left:0;background:var(--surface2);font-weight:700;text-align:left;padding:8px 10px;border-top:2px solid var(--line)}
 tr.sec td .sub{font-weight:400;margin-left:8px}
 tr.skip td{color:var(--muted)}
@@ -470,6 +473,7 @@ function grpRow(COLS, vis){
   return '<tr class="grp">' + order.filter(g => cnt[g] > 0).map(g => g === 'base' ? `<th class="gb" colspan="${cnt[g]}">點群組名稱可收合／展開</th>` : g === 'hist' && all[g] === 1 ? `<th class="gb" style="position:static" colspan="1">${GRP[g].name}</th>`
     : `<th colspan="${cnt[g] || 1}" data-grp="${g}" class="${g === 'cur' ? 'gcur' : ''}" title="點擊${COLGRP[g] ? '展開' : '收合'}「${GRP[g].name}」欄位">${COLGRP[g] ? '▸' : '▾'} ${GRP[g].name}${COLGRP[g] ? `（已收合 ${all[g] - (cnt[g] || 0)} 欄）` : ''}</th>`).join('') + '</tr>';
 }
+let SECHIDE = loadObj('sellrate-sechide-v1', {});   // 明細分區隱藏：{ 1: true, 2: true }
 let LAST_COLS = [];
 function renderColPanel(){
   const groups = { base: [], pre: [], hist: [], cur: [] };
@@ -526,7 +530,8 @@ function renderDetail(rows){
   };
   let body;
   if (on2) {
-    const sec = (n, title, sub) => { const rs = rows.filter(i => i.sec === n); return `<tr class="sec"><td colspan="${nVis}">${title}（${rs.length.toLocaleString()} 款）<span class="sub muted">${sub}</span></td></tr>` + rs.map(rowHtml).join(''); };
+    const sec = (n, title, sub) => { const rs = rows.filter(i => i.sec === n), off = SECHIDE[n];
+      return `<tr class="sec" data-sec="${n}" title="點擊${off ? '顯示' : '隱藏'}此區"><td colspan="${nVis}"><span class="tog">${off ? '▸' : '▾'}</span> ${title}（${rs.length.toLocaleString()} 款）<span class="sub muted">${sub}</span><span class="sub" style="color:var(--accent)">${off ? '已隱藏・點擊顯示（下方合計仍包含此區）' : '點擊隱藏'}</span></td></tr>` + (off ? '' : rs.map(rowHtml).join('')); };
     const base = CUR.idx ? rName(CUR.idx - 1) : '前期';
     body = sec(1, '① 建議調整分組', `上市天數達條件、系統建議與${base}分類不同的款`)
       + sec(2, '② 未達上市天數及建議不變', `${CUR.d2 > 0 ? `上市天數未達 ${CUR.d2} 天（不分類，維持${base}分類），以及` : ''}系統建議與${base}分類相同的款`);
@@ -806,6 +811,8 @@ $('tR').addEventListener('click', e => {
 $('fQ').addEventListener('input', render);
 function keepScroll(fn){ const box = document.querySelector('#v-detail .tbl'), t = box.scrollTop, l = box.scrollLeft; fn(); box.scrollTop = t; box.scrollLeft = l; }
 $('tD').addEventListener('click', e => {
+  const str = e.target.closest('tr.sec[data-sec]');
+  if (str) { const n = str.dataset.sec; SECHIDE[n] = !SECHIDE[n]; saveObj('sellrate-sechide-v1', SECHIDE); keepScroll(() => renderDetail(last.rows.slice())); return; }
   const gth = e.target.closest('th[data-grp]');
   if (gth) { const g = gth.dataset.grp; COLGRP[g] = !COLGRP[g]; saveObj('sellrate-colgrp-v1', COLGRP); keepScroll(() => renderDetail(last.rows.slice())); return; }
   const th = e.target.closest('th'); if (!th || !th.dataset.k) return;
