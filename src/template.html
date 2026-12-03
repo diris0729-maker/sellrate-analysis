@@ -63,6 +63,13 @@ details summary{cursor:pointer;color:var(--accent);font-size:13px;margin-top:10p
 .defs td:first-child{white-space:nowrap;font-weight:600;width:1%}
 .defs h4{margin:8px 0 2px;font-size:13px}
 .defs p{margin:4px 0;color:var(--muted);line-height:1.7}
+.colp{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 10px;font-size:13px}
+.colp .cg{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.colp .cg:first-of-type{border-top:0}
+.colp .cg b{min-width:70px}
+.colp label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
+.colp label.fix{color:var(--muted);cursor:default}
+.colp .bar{display:flex;gap:8px;align-items:center;margin-top:6px}
 th[title]{text-decoration:underline dotted;text-underline-offset:3px}
 .note{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7}
 th.cur{background:var(--accent-soft)}
@@ -188,7 +195,8 @@ select.ovr.man{outline:2px dashed var(--accent);outline-offset:1px}
 </div>
 
 <section id="v-detail">
-  <div class="toolbar"><span class="sub" id="cnt"></span><button id="defsBtn">📖 顯示欄位定義說明</button><button id="csv">下載此表（選用）</button></div>
+  <div class="toolbar"><span class="sub" id="cnt"></span><button id="colBtn">☰ 選擇顯示欄位</button><button id="defsBtn">📖 顯示欄位定義說明</button><button id="csv">下載此表（選用）</button></div>
+  <div id="colPanel" class="colp" hidden></div>
   <div id="defs" class="defs" hidden></div>
   <div class="tbl"><table id="tD"></table></div>
 </section>
@@ -448,13 +456,36 @@ const GRP = { pre: { name: '前期', keep: ['g'] }, hist: { name: '歷次分類'
 let COLGRP = loadObj('sellrate-colgrp-v1', {});   // { pre: true } ＝ 該群已收合
 const grpOf = k => ['brand', 'c', 'cat'].includes(k) ? null : /^h[0-9]+$/.test(k) ? 'hist' : COLS1.some(c => c[0] === k) ? 'pre' : 'cur';
 // 收合時保留的欄：前期留「前期銷售分類」，歷次分類留最近一次，本期留「本次分類」
-const colShown = (k, idx) => { const g = grpOf(k); if (!g || !COLGRP[g]) return true; return g === 'hist' ? k === 'h' + (idx - 1) : GRP[g].keep.includes(k); };
+let COLHIDE = loadObj('sellrate-colhide-v1', {});   // 欄位顯示選擇器：{ 欄位: true } ＝ 隱藏
+const FIXED = ['brand', 'c'];
+const colShown = (k, idx) => { if (!FIXED.includes(k) && COLHIDE[/^h[0-9]+$/.test(k) ? 'hist' : k]) return false; const g = grpOf(k); if (!g || !COLGRP[g]) return true; return g === 'hist' ? k === 'h' + (idx - 1) : GRP[g].keep.includes(k); };
 function grpRow(COLS, vis){
   const order = [], cnt = {}, all = {};
   COLS.forEach(([k], j) => { const g = grpOf(k) || 'base'; if (!order.includes(g)) order.push(g); all[g] = (all[g] || 0) + 1; if (vis[j]) cnt[g] = (cnt[g] || 0) + 1; });
-  return '<tr class="grp">' + order.map(g => g === 'base' ? `<th class="gb" colspan="${cnt[g]}">點群組名稱可收合／展開</th>` : g === 'hist' && all[g] === 1 ? `<th class="gb" style="position:static" colspan="1">${GRP[g].name}</th>`
+  return '<tr class="grp">' + order.filter(g => cnt[g] > 0).map(g => g === 'base' ? `<th class="gb" colspan="${cnt[g]}">點群組名稱可收合／展開</th>` : g === 'hist' && all[g] === 1 ? `<th class="gb" style="position:static" colspan="1">${GRP[g].name}</th>`
     : `<th colspan="${cnt[g] || 1}" data-grp="${g}" class="${g === 'cur' ? 'gcur' : ''}" title="點擊${COLGRP[g] ? '展開' : '收合'}「${GRP[g].name}」欄位">${COLGRP[g] ? '▸' : '▾'} ${GRP[g].name}${COLGRP[g] ? `（已收合 ${all[g] - (cnt[g] || 0)} 欄）` : ''}</th>`).join('') + '</tr>';
 }
+let LAST_COLS = [];
+function renderColPanel(){
+  const groups = { base: [], pre: [], hist: [], cur: [] };
+  LAST_COLS.forEach(([k, t]) => { const g = grpOf(k) || 'base'; if (g === 'hist') { if (!groups.hist.length) groups.hist.push(['hist', '歷次分類（全部）']); } else groups[g].push([k, t]); });
+  const nm = { base: '基本', pre: '前期', hist: '歷次分類', cur: '本期' };
+  const n = Object.keys(COLHIDE).filter(k => COLHIDE[k]).length;
+  $('colPanel').innerHTML = Object.entries(groups).filter(([, a]) => a.length).map(([g, a]) => `<div class="cg"><b>${nm[g]}</b>`
+    + a.map(([k, t]) => FIXED.includes(k) ? `<label class="fix" title="固定顯示"><input type="checkbox" checked disabled>${t}</label>`
+      : `<label><input type="checkbox" data-col="${k}"${COLHIDE[k] ? '' : ' checked'}>${t}</label>`).join('') + '</div>').join('')
+    + `<div class="bar"><button id="colAll">全部顯示</button><span class="sub">已隱藏 ${n} 欄。勾選要顯示的欄位，設定會保存在此瀏覽器；也可搭配表頭上方的群組收合。下載的 CSV 仍包含全部欄位。</span></div>`;
+}
+$('colBtn').addEventListener('click', () => { const p = $('colPanel'); p.hidden = !p.hidden; $('colBtn').classList.toggle('pri', !p.hidden); if (!p.hidden) renderColPanel(); });
+$('colPanel').addEventListener('change', e => {
+  const cb = e.target.closest('input[data-col]'); if (!cb) return;
+  if (cb.checked) delete COLHIDE[cb.dataset.col]; else COLHIDE[cb.dataset.col] = true;
+  saveObj('sellrate-colhide-v1', COLHIDE); keepScroll(() => renderDetail(last.rows.slice()));
+});
+$('colPanel').addEventListener('click', e => {
+  if (e.target.id !== 'colAll') return;
+  COLHIDE = {}; COLGRP = {}; saveObj('sellrate-colhide-v1', COLHIDE); saveObj('sellrate-colgrp-v1', COLGRP); keepScroll(() => renderDetail(last.rows.slice()));
+});
 function applyColHide(vis){
   const t = $('tD');
   for (const tr of t.rows) {
@@ -500,6 +531,7 @@ function renderDetail(rows){
   if (on2) foot += '<td></td>'.repeat(CUR.idx) + `<td>${fmt(t.post)}</td><td>${fmt(t.cur)}</td><td></td><td>${pct(t.curRate)}</td><td></td><td></td><td></td><td></td><td></td>`;
   $('tD').innerHTML = head + '<tbody>' + body + '</tbody>' + foot + '</tr></tfoot>';
   applyColHide(vis);
+  LAST_COLS = COLS; if (!$('colPanel').hidden) renderColPanel();
   $('cnt').textContent = `共 ${rows.length.toLocaleString()} 款` + (on2 ? `　·　目前顯示：${rName(CUR.idx)}（截止 ${CUR.end}）${CUR.locked ? ' 🔒' : '・編輯中'}` : '');
 }
 
