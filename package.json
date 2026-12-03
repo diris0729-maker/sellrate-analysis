@@ -1,0 +1,13 @@
+{
+  "name": "sellrate-analysis",
+  "version": "1.0.0",
+  "private": true,
+  "description": "銷率分組分析：前期銷售分類 + 本期多次分組（單一 HTML 網頁）",
+  "scripts": {
+    "build": "node src/build.js",
+    "build:data": "node src/build.js"
+  },
+  "dependencies": {
+    "xlsx": "0.18.5"
+  }
+}

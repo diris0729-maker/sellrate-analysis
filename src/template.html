@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="only light">
+<meta name="darkreader-lock">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>銷率分組分析</title>
+<style>
+:root{
+  --bg:#f6f7f9;--surface:#fff;--surface2:#f1f3f6;--text:#1b1f24;--muted:#667085;--line:#e3e6eb;
+  --accent:#2f6fde;--accent-soft:#e8f0fd;
+  --a:#1a7f4b;--a-bg:#e3f4ea;--b:#9a6700;--b-bg:#fbf0d4;--c:#c2342b;--c-bg:#fbe5e3;--x:#667085;--x-bg:#eef0f3;
+}
+:root{color-scheme:only light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft JhengHei","PingFang TC",sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
+h1{font-size:22px;margin:0}
+.sub{color:var(--muted);font-size:13px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:14px;margin:0 0 10px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+.row{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+input,select,button{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
+input[type=number]{width:84px}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+button{cursor:pointer}
+button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+button:hover{filter:brightness(.96)}
+.rule{font-size:13px;color:var(--muted);margin-top:10px}
+.rule b{color:var(--text)}
+.pill{display:inline-block;min-width:26px;text-align:center;padding:1px 8px;border-radius:999px;font-weight:600;font-size:12px}
+.pA{color:var(--a);background:var(--a-bg)}.pB{color:var(--b);background:var(--b-bg)}.pC{color:var(--c);background:var(--c-bg)}.pX{color:var(--x);background:var(--x-bg)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .l{font-size:12px;color:var(--muted)}
+.kpi .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;margin-top:2px}
+.kpi .s{font-size:12px;color:var(--muted)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px;flex-wrap:wrap}
+.tab{border:none;background:none;border-bottom:2px solid transparent;border-radius:0;padding:8px 12px;color:var(--muted)}
+.tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.tbl{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
+th{position:sticky;top:0;background:var(--surface2);font-weight:600;font-size:12.5px;cursor:pointer;user-select:none;z-index:1}
+th.l,td.l{text-align:left}
+th .ar{color:var(--accent);margin-left:3px}
+tbody tr:hover{background:var(--accent-soft)}
+tfoot td{position:sticky;bottom:0;background:var(--surface2);font-weight:600}
+.neg{color:var(--c)}
+.muted{color:var(--muted)}
+details summary{cursor:pointer;color:var(--accent);font-size:13px;margin-top:10px}
+.catgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:10px}
+.catgrid div{display:flex;align-items:center;gap:6px;background:var(--surface2);padding:6px 8px;border-radius:7px;font-size:13px}
+.catgrid span{flex:1}
+.catgrid input{width:64px;padding:4px 6px}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.defs{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 10px;font-size:13px}
+.defs table{border-collapse:collapse;width:100%;margin:6px 0 10px}
+.defs td{border-top:1px solid var(--line);padding:5px 8px;vertical-align:top;text-align:left}
+.defs td:first-child{white-space:nowrap;font-weight:600;width:1%}
+.defs h4{margin:8px 0 2px;font-size:13px}
+.defs p{margin:4px 0;color:var(--muted);line-height:1.7}
+th[title]{text-decoration:underline dotted;text-underline-offset:3px}
+.note{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7}
+th.cur{background:var(--accent-soft)}
+th.cur,td.cur{border-left:0}
+th.s0,td.s0{position:sticky;left:0;z-index:2;background:var(--surface);min-width:52px}
+th.s1,td.s1{position:sticky;left:52px;z-index:2;background:var(--surface);box-shadow:1px 0 0 var(--line)}
+thead th.s0,thead th.s1{z-index:3;background:var(--surface2)}
+tfoot td.s0{z-index:3;background:var(--surface2)}
+tbody tr:hover td.s0,tbody tr:hover td.s1{background:var(--accent-soft)}
+input.days{width:62px;padding:2px 5px;text-align:right}
+input.days.est{color:var(--muted);font-style:italic}
+@media (max-width:640px){h1{font-size:19px}.kpi .v{font-size:19px}}
+</style>
+</head>
+<body>
+<style>
+.step{position:relative}
+.step h2{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--text);flex-wrap:wrap}
+.num{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:700}
+.step.done .num{background:var(--a)}
+.step.off{opacity:.55}
+.step.off .num{background:var(--muted)}
+.status{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;margin-left:4px}
+.st-lock{background:var(--a-bg);color:var(--a)}
+.st-open{background:var(--b-bg);color:var(--b)}
+.lockbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+button.big{padding:8px 18px;font-weight:600}
+button:disabled,input:disabled,select:disabled{opacity:.6;cursor:not-allowed}
+.gate{font-size:13px;color:var(--muted);padding:6px 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{border-radius:999px;padding:4px 12px;font-size:13px;background:var(--surface2);border:1px solid var(--line)}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.chip.lk::before{content:"🔒 "}
+.chip.wk{border-style:dashed}
+.traj{white-space:nowrap}
+.traj .pill{min-width:20px;padding:0 6px;font-size:11px}
+.traj i{color:var(--muted);font-style:normal;margin:0 2px;font-size:11px}
+input.days{width:62px;padding:2px 5px;text-align:right}
+input.days.est{color:var(--muted);font-style:italic}
+td.hist{background:var(--surface2)}
+select.ovr{font-size:12px;font-weight:700;padding:1px 4px;border-radius:999px;cursor:pointer}
+select.ovr.gA{color:var(--a);background:var(--a-bg);border-color:transparent}
+select.ovr.gB{color:var(--b);background:var(--b-bg);border-color:transparent}
+select.ovr.gC{color:var(--c);background:var(--c-bg);border-color:transparent}
+select.ovr.man{outline:2px dashed var(--accent);outline-offset:1px}
+</style>
+<div class="wrap">
+<noscript><div class="card" style="color:var(--c)">此頁需要執行 JavaScript 才能計算結果。請用 Chrome 或 Edge 開啟本檔案（右鍵 → 開啟方式）。</div></noscript>
+<header>
+  <div>
+    <h1>銷率分組分析</h1>
+    <div class="sub" id="src"></div>
+  </div>
+  <div class="row">
+    <label class="f">年份季別<select id="fSeason" style="font-weight:600;min-width:120px"></select></label>
+    <label class="f">品牌（分開分析）<select id="fBrand" style="font-weight:600;min-width:90px"><option value="ig">IG</option><option value="ir">IR</option></select></label>
+  </div>
+</header>
+
+<section class="card step" id="step1">
+  <h2><span class="num">1</span>前期銷售分類<span class="status" id="st1"></span></h2>
+  <div class="row">
+    <label class="f">開帳日（銷售日 &lt; 開帳日 為前期）<input type="date" id="cutoff" class="s1in"></label>
+    <label class="f">N（對比值 &gt; N 為 A）<input type="number" id="n" class="s1in" step="0.05" min="0"></label>
+    <label class="f">M（對比值 &lt; M 為 C）<input type="number" id="m" class="s1in" step="0.05" min="0"></label>
+    <label class="f">銷量提升倍數（前期銷量 ≥ 類別平均 × 此值，升一級）<input type="number" id="k" class="s1in" step="0.05" min="0"></label>
+    <button id="apply1" class="pri big s1in">確定</button>
+    <button id="reset" class="s1in">還原預設</button>
+  </div>
+  <div class="rule" id="rule1"></div>
+  <details id="catdet">
+    <summary>各類別個別設定 N / M（留空則套用上方全域值）</summary>
+    <div class="catgrid" id="catgrid"></div>
+  </details>
+  <div class="lockbar" id="lockbar"></div>
+</section>
+
+<section class="card step" id="step2">
+  <h2><span class="num">2</span>本期銷售分類（多次，每次跟上一次比）<span class="status" id="st2"></span></h2>
+  <div id="gate2" class="gate">請先完成第 1 步：設定開帳日、按「確定」檢視前期銷售分類，再按「🔒 鎖定前期銷售分類」後，才能進行本期分類。</div>
+  <div id="body2" hidden>
+    <div class="chips" id="chips"></div>
+    <div id="work2">
+      <div class="row">
+        <label class="f">本次資料截止日（開帳日起累計到此日）<input type="date" id="end"></label>
+        <label class="f">本期 N（天銷率對比值 &gt; N 為 A）<input type="number" id="n2" step="0.05" min="0"></label>
+        <label class="f">本期 M（天銷率對比值 &lt; M 為 C）<input type="number" id="m2" step="0.05" min="0"></label>
+        <button id="apply2" class="pri big">確定</button>
+      </div>
+      <div class="rule" id="rule2"></div>
+      <div class="lockbar" id="lockbar2"></div>
+    </div>
+    <div id="view2" hidden></div>
+  </div>
+</section>
+<div id="dirty" class="sub" style="color:var(--b);margin:-6px 0 10px" hidden>條件已變更，按「確定」更新結果</div>
+
+<section class="card">
+  <h2>篩選</h2>
+  <div class="row">
+    <label class="f">類別<select id="fCat"><option value="">全部</option></select></label>
+    <label class="f">前期銷售分類<select id="fGrp"><option value="">全部</option><option>A</option><option>B</option><option>C</option><option value="—">— 無入庫</option><option value="man">✎ 僅手動調整</option></select></label>
+    <label class="f" id="fCurWrap"><span id="fCurLbl">本次分類</span><select id="fCur"><option value="">全部</option><option>A</option><option>B</option><option>C</option><option value="down">僅本次降級款</option><option value="man">✎ 僅手動調整</option><option value="—">—</option></select></label>
+    <label class="f">貨號搜尋<input type="search" id="fQ" placeholder="例：55101"></label>
+  </div>
+</section>
+
+<div id="applied" class="sub" style="margin:-4px 0 8px"></div>
+<div class="kpis" id="kpis"></div>
+
+<div class="tabs">
+  <button class="tab on" data-t="detail">貨號明細</button>
+  <button class="tab" data-t="sum">類別彙總</button>
+  <button class="tab" data-t="rounds" id="tabRounds">本期分組總覽</button>
+</div>
+
+<section id="v-detail">
+  <div class="toolbar"><span class="sub" id="cnt"></span><button id="defsBtn">📖 顯示欄位定義說明</button><button id="csv">下載此表（選用）</button></div>
+  <div id="defs" class="defs" hidden></div>
+  <div class="tbl"><table id="tD"></table></div>
+</section>
+<section id="v-sum" hidden>
+  <div class="toolbar"><span class="sub" id="sumTitle">依類別彙總（套用上方篩選）</span><button id="csv2">下載此表（選用）</button></div>
+  <div class="tbl"><table id="tS"></table></div>
+</section>
+<section id="v-rounds" hidden>
+  <div class="toolbar"><span class="sub">各次分類變化（套用上方篩選）</span><button id="csv3">下載此表（選用）</button></div>
+  <div class="tbl"><table id="tR"></table></div>
+  <div class="note">「降級款數」為該次比上一次降一級的款數；「累計降級」為與前期相比已降級的款數。</div>
+</section>
+</div>
+
+<script>
+// 各年份季別的資料：{ 季別: { inv, sales, src } }；日後改由資料庫取得
+const SEASONS = ['2026秋冬', '2026春夏', '2025秋冬', '2025春夏'];
+const DATASETS = /*DATA*/;
+const EMPTY = { inv: [], sales: [], src: '' };
+let DATA = EMPTY, SRC = '';
+const DATA_SEASON = SEASONS.find(x => DATASETS[x]) || SEASONS[0];   // 預設開啟有資料的季別
+const useSeason = () => { DATA = DATASETS[S.season] || EMPTY; SRC = DATA.src || ''; };
+const BU = () => S.brand.toUpperCase();
+const CAT = {'1':'上衣','2':'裙子','3':'褲子','4':'內搭','5':'外套','6':'洋裝','7':'大衣','8':'毛衣','9':'丸類'};
+const catOf = c => CAT[c[2]] ? c[2] : '其他';
+const catName = k => k === '其他' ? '其他' : k + ' ' + CAT[k];
+const CAT_KEYS = [...Object.keys(CAT), '其他'];
+const BRAND = {'55':'ig','56':'ir'};
+const $ = id => document.getElementById(id);
+const fmt = v => v == null ? '—' : Math.round(v).toLocaleString('zh-TW');
+const pct = v => v == null ? '—' : (v * 100).toFixed(1) + '%';
+const pd = v => v == null ? '—' : (v * 100).toFixed(2) + '%';
+const rx = v => v == null ? '—' : v.toFixed(3);
+const r4 = v => v == null ? '' : Math.round(v * 10000) / 10000;
+const r6 = v => v == null ? '' : Math.round(v * 1e6) / 1e6;
+const ymd = i => { const s = String(i); return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8); };
+const toInt = s => parseInt(String(s || '').replace(/-/g,''), 10) || 0;
+const toDate = i => new Date(Date.UTC(Math.floor(i/10000), Math.floor(i/100)%100 - 1, i%100));
+const fromDate = d => d.getUTCFullYear()*10000 + (d.getUTCMonth()+1)*100 + d.getUTCDate();
+const addDays = (i, n) => fromDate(new Date(toDate(i).getTime() + n * 86400000));
+const diffDays = (a, b) => Math.round((toDate(a) - toDate(b)) / 86400000);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pill = g => `<span class="pill p${g==='—'?'X':g}">${g}</span>`;
+const nowStr = () => { const d = new Date(), p = x => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+// ---------- 儲存 ----------
+const loadObj = (key, def) => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && typeof v === 'object' ? v : def; } catch(e){ return def; } };
+const saveObj = (key, o) => { try { localStorage.setItem(key, JSON.stringify(o)); } catch(e){} };
+const DEF = { season: DATA_SEASON, brand: 'ig', cutoff: '', n: 1.2, m: 0.8, k: 1.2, cat: {}, n2: 1.2, m2: 0.8, end: '' };
+let S = Object.assign(JSON.parse(JSON.stringify(DEF)), loadObj('sellrate-settings-v3', {}));
+if (!SEASONS.includes(S.season) || !DATASETS[S.season]) S.season = DATA_SEASON;
+const KEY = () => S.season + '|' + S.brand;   // 鎖定與手動調整依「季別｜品牌」分開記錄
+// { ig: { cutoff, n, m, k, cat, at, g: {貨號: 分類}, rounds: [{ end, n2, m2, at, g }] } }
+let LOCKS = loadObj('sellrate-stage-locks-v1', {});
+let DAYS_ALL = loadObj('sellrate-days-v1', {});       // 第 1 次手填上市天數 { 季別: { 貨號: 天數 } }
+let DAYS = {};
+// 手動調整分組（尚未鎖定的草稿）：{ ig: { pre: {貨號: 分類}, r: {貨號: 分類} } }
+let OVR = loadObj('sellrate-ovr-v1', {});
+// 舊版記錄搬到有資料的季別：只依品牌記錄的舊版，以及先前誤放在 2026秋冬 的記錄
+const OLD = ['ig', 'ir'].map(b => [b, b]).concat(DATASETS['2026秋冬'] ? [] : ['ig', 'ir'].map(b => ['2026秋冬|' + b, b]));
+for (const o of [LOCKS, OVR]) for (const [from, b] of OLD) if (o[from]) { const to = DATA_SEASON + '|' + b; o[to] = o[to] || o[from]; delete o[from]; }
+if (Object.values(DAYS_ALL).some(v => typeof v !== 'object')) DAYS_ALL = { [DATA_SEASON]: DAYS_ALL };
+if (!DATASETS['2026秋冬'] && DAYS_ALL['2026秋冬']) { DAYS_ALL[DATA_SEASON] = Object.assign({}, DAYS_ALL['2026秋冬'], DAYS_ALL[DATA_SEASON] || {}); delete DAYS_ALL['2026秋冬']; }
+saveObj('sellrate-stage-locks-v1', LOCKS); saveObj('sellrate-ovr-v1', OVR); saveObj('sellrate-days-v1', DAYS_ALL);
+const useDays = () => { DAYS = DAYS_ALL[S.season] = DAYS_ALL[S.season] || {}; };
+const ovr = () => (OVR[KEY()] = OVR[KEY()] || { pre: {}, r: {} });
+const saveOvr = () => saveObj('sellrate-ovr-v1', OVR);
+const manMap = (rows, key) => { const m = {}; rows.forEach(i => { if (i[key]) m[i.c] = true; }); return m; };
+// 尚無上市天數資料：依貨號產生固定的暫估值 1～91 天
+function estDays(c){ let h = 2166136261; for (const ch of c) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return 1 + ((h >>> 0) % 91); }
+const dataLast = () => DATA.sales.reduce((mx, r) => r[1] > mx ? r[1] : mx, 0);
+const saveS = () => saveObj('sellrate-settings-v3', S);
+const saveLocks = () => saveObj('sellrate-stage-locks-v1', LOCKS);
+const lockOf = () => { const L = LOCKS[KEY()]; if (L && !L.rounds) L.rounds = []; return L || null; };
+let VIEW = null;   // 正在看的次別索引；null＝編輯中的下一次
+
+function defaultCutoff(){
+  const ds = DATA.sales.map(r => r[1]).filter(Boolean).sort((a,b)=>a-b);
+  if (!ds.length) return '';
+  const mid = ds[Math.floor(ds.length/2)];
+  return ymd(Math.floor(mid/100)*100 + 1);
+}
+// 編輯中次別的預設截止日：目前資料的最後銷售日（若未晚於上一次截止日＝資料尚未更新，留空）
+function defaultEnd(L){ return dataLast() >= minEnd(L) ? ymd(dataLast()) : ''; }
+function minEnd(L){ const r = L.rounds; return r.length ? addDays(toInt(r[r.length-1].end), 1) : toInt(L.cutoff); }
+
+const P1 = () => lockOf() || S;
+function thr1(cat){
+  const P = P1(), o = (P.cat || {})[cat] || {};
+  return { n: o.n !== '' && o.n != null ? +o.n : +P.n, m: o.m !== '' && o.m != null ? +o.m : +P.m };
+}
+const band = (r, t) => r == null ? '—' : r > t.n ? 'A' : r < t.m ? 'C' : 'B';
+const RANK = { A: 0, B: 1, C: 2 }, BY_RANK = ['A','B','C'];
+// 不升級、每次最多降一級
+const stepDown = (base, dg) => base === '—' ? '—' : (dg === '—' || RANK[dg] <= RANK[base]) ? base : BY_RANK[Math.min(2, RANK[base] + 1)];
+
+let ITEMS = [], CUR = null;   // CUR：正在看的次別 { idx, end, n2, m2, locked }
+function curRound(L){
+  // VIEW：數字＝看已鎖定的第幾次；'w'＝編輯中；null＝自動（沒有可用截止日時顯示最後一次已鎖定）
+  const w = L.rounds.length;
+  const idx = typeof VIEW === 'number' && VIEW < w ? VIEW : VIEW === 'w' || toInt(S.end) || !w ? w : w - 1;
+  if (idx < w) { const R = L.rounds[idx]; return { idx, end: R.end, n2: R.n2, m2: R.m2, locked: true, R }; }
+  return { idx, end: S.end, n2: S.n2, m2: S.m2, locked: false };
+}
+
+function compute(){
+  const L = lockOf(), P = P1();
+  const cut = toInt(P.cutoff) || 99999999;
+  const map = {}, sales = [];
+  for (const [c,q] of DATA.inv) if (BRAND[c.slice(0,2)] === S.brand) map[c] = { c, inQ: q, pre: 0 };
+  for (const r of DATA.sales) {
+    const [c,d,q] = r;
+    if (BRAND[c.slice(0,2)] !== S.brand) continue;
+    if (d >= cut) { sales.push(r); if (!map[c]) map[c] = { c, inQ: 0, pre: 0, noInv: true }; continue; }
+    (map[c] || (map[c] = { c, inQ: 0, pre: 0, noInv: true })).pre += q;
+  }
+  ITEMS = Object.values(map).map(o => ({ ...o, brand: BU(), cat: catOf(o.c), rate: o.inQ > 0 ? o.pre / o.inQ : null, open: o.inQ - o.pre }));
+  const byC = {}; ITEMS.forEach(i => byC[i.c] = i);
+
+  // ① 前期
+  const ct = {};
+  for (const i of ITEMS) if (i.inQ > 0) { const t = ct[i.cat] || (ct[i.cat] = { inQ: 0, pre: 0, n: 0 }); t.inQ += i.inQ; t.pre += i.pre; t.n++; }
+  const k = +P.k || 0, UP = { C: 'B', B: 'A', A: 'A' };
+  for (const i of ITEMS) {
+    const t = ct[i.cat];
+    i.catRate = t && t.inQ > 0 ? t.pre / t.inQ : null;
+    i.catAvg = t && t.n ? t.pre / t.n : null;
+    i.ratio = i.rate != null && i.catRate ? i.rate / i.catRate : null;
+    i.g0 = band(i.ratio, thr1(i.cat));
+    i.up = k > 0 && (i.g0 === 'B' || i.g0 === 'C') && i.catAvg > 0 && i.pre >= i.catAvg * k;
+    i.gCalc = i.up ? UP[i.g0] : i.g0;
+    if (L) { i.g = L.g[i.c] != null ? L.g[i.c] : i.gCalc; i.gMan = !!(L.manual && L.manual[i.c]); }
+    else { const o = ovr().pre[i.c]; i.gMan = o != null && i.gCalc !== '—'; i.g = i.gMan ? o : i.gCalc; }
+  }
+  CUR = null;
+  if (!L) return;
+
+  // ② 本期：各次鎖定的分類
+  for (const i of ITEMS) i.hist = L.rounds.map(R => R.g[i.c] != null ? R.g[i.c] : '—');
+  CUR = curRound(L);
+  const end = toInt(CUR.end);
+  if (!end) return;
+  const post = {};
+  for (const [c,d,q] of sales) if (d <= end) post[c] = (post[c] || 0) + q;
+  // 上市天數：第 1 次＝各款天數（暫估或手填）；之後＝第 1 次天數 + 與第 1 次截止日相隔天數
+  const R1 = L.rounds[0], gap = CUR.idx > 0 && R1 ? diffDays(end, toInt(R1.end)) : 0;
+  CUR.gap = gap;
+  for (const i of ITEMS) {
+    i.post = post[i.c] || 0;
+    i.cur = i.open - i.post;
+    if (CUR.locked && CUR.R.days && CUR.R.days[i.c] != null) { i.days = CUR.R.days[i.c]; i.daysEst = false; }
+    else if (CUR.idx === 0) { i.daysEst = !(i.c in DAYS); i.days = i.daysEst ? estDays(i.c) : +DAYS[i.c]; }
+    else { const d1 = R1.days && R1.days[i.c] != null ? R1.days[i.c] : estDays(i.c); i.days1 = d1; i.days = d1 + gap; i.daysEst = false; }
+    i.curRate = i.open > 0 ? i.post / i.open : null;
+    i.dayRate = i.curRate != null && i.days ? i.curRate / i.days : null;
+  }
+  const dt = {};
+  for (const i of ITEMS) if (i.dayRate != null) { const t = dt[i.cat] || (dt[i.cat] = { s: 0, n: 0 }); t.s += i.dayRate; t.n++; }
+  const t2 = { n: +CUR.n2, m: +CUR.m2 };
+  for (const i of ITEMS) {
+    const t = dt[i.cat];
+    i.catDay = t && t.n ? t.s / t.n : null;
+    i.dayRatio = i.dayRate != null && i.catDay ? i.dayRate / i.catDay : null;
+    i.dg = band(i.dayRatio, t2);
+    i.base = CUR.idx === 0 ? i.g : i.hist[CUR.idx - 1];
+    i.cgCalc = stepDown(i.base, i.dg);
+    if (CUR.locked) { i.cg = CUR.R.g[i.c] != null ? CUR.R.g[i.c] : i.cgCalc; i.cgMan = !!(CUR.R.manual && CUR.R.manual[i.c]); }
+    else { const o = ovr().r[i.c]; i.cgMan = o != null && i.base !== '—'; i.cg = i.cgMan ? o : i.cgCalc; }
+    i.down = RANK[i.cg] != null && RANK[i.base] != null && RANK[i.cg] > RANK[i.base];
+    i.upM = RANK[i.cg] != null && RANK[i.base] != null && RANK[i.cg] < RANK[i.base];
+    i.downTotal = RANK[i.cg] != null && RANK[i.g] != null && RANK[i.cg] > RANK[i.g];
+    for (let k = 0; k < CUR.idx; k++) i['h' + k] = i.hist[k];
+  }
+}
+
+function filtered(){
+  const c = $('fCat').value, g = $('fGrp').value, cg = CUR ? $('fCur').value : '', q = $('fQ').value.trim().toUpperCase();
+  return ITEMS.filter(i => (!c || (c === '__noOther' ? i.cat !== '其他' : i.cat === c)) && (!g || (g === 'man' ? i.gMan : i.g === g))
+    && (!cg || (cg === 'down' ? i.down : cg === 'man' ? i.cgMan : i.cg === cg)) && (!q || i.c.includes(q)));
+}
+const rName = idx => `第 ${idx + 1} 次`;
+
+// ---------- 明細 ----------
+const COLS1 = [['brand','品牌','l s0'],['c','貨號','l s1'],['cat','類別','l'],['inQ','入庫件數'],['pre','前期銷量'],['rate','前期銷率'],['catRate','類別總銷率'],['ratio','對比值'],['g0','對比值分類','l'],['catAvg','類別平均銷量'],['g','前期銷售分類','l'],['open','期初庫存量']];
+const cols2 = () => [...Array.from({ length: CUR.idx }, (_, k) => ['h' + k, `${rName(k)}分類`, 'l']),
+  ['post','累計本期銷售件數','cur'],['cur','本期庫存','cur'],['days','上市天數','cur'],['curRate','本期銷率','cur'],['dayRate','天銷率','cur'],['catDay','類別平均天銷率','cur'],['dayRatio','天銷率對比值','cur'],['dg','天銷率分組','l cur'],
+  ['cg', `${rName(CUR.idx)}分類`, 'l cur']];
+// 欄位定義：表頭滑鼠停留提示，以及「欄位定義說明」面板
+const DEFS = {
+  brand: 'IG（貨號 55 開頭）或 IR（56 開頭），兩個品牌分開分析。',
+  c: '貨號前 5 碼為一款。',
+  cat: '貨號第 3 碼：1 上衣、2 裙子、3 褲子、4 內搭、5 外套、6 洋裝、7 大衣、8 毛衣、9 丸類，其餘為其他。',
+  inQ: '「入庫庫存」的實入庫件數合計。',
+  pre: '銷售日早於開帳日的銷售件數淨額。',
+  rate: '前期銷量 ÷ 入庫件數。',
+  catRate: '同類別（有入庫的款）前期銷量合計 ÷ 入庫件數合計。',
+  ratio: '前期銷率 ÷ 類別總銷率。',
+  g0: '依對比值分組：大於 N 為 A；介於 M～N（含）為 B；小於 M 為 C。',
+  catAvg: '同類別前期銷量合計 ÷ 款數。',
+  g: '對比值分類，再加上銷量提升：前期銷量 ≥ 類別平均銷量 × 提升倍數，升一級（C→B、B→A）。可手動改選。',
+  open: '入庫件數 − 前期銷量。',
+  hist: '之前各次已鎖定的分類。',
+  post: '開帳日起累計到本次截止日的銷售件數。',
+  cur: '期初庫存量 − 累計本期銷售件數。',
+  days: '第 1 次為各款填寫的天數（灰色斜體為 1～91 天的暫估值，可修改）；之後每次 ＝ 第 1 次天數 ＋（本次截止日 − 第 1 次截止日）。',
+  curRate: '累計本期銷售件數 ÷ 期初庫存量。',
+  dayRate: '本期銷率 ÷ 上市天數。',
+  catDay: '同類別各款天銷率相加 ÷ 款數。',
+  dayRatio: '天銷率 ÷ 類別平均天銷率。',
+  dg: '依天銷率對比值與本期 N / M 分組：大於 N 為 A；介於 M～N（含）為 B；小於 M 為 C。',
+  cg: '以上一次鎖定的分類為基準（第 1 次以前期銷售分類為基準），不升級；天銷率分組較低時每次只降一級（A→B、B→C），C 維持 C。可手動改選。',
+};
+const defOf = k => DEFS[k] || (/^h[0-9]+$/.test(k) ? DEFS.hist : '');
+function renderDefs(){
+  const on2 = !!(CUR && toInt(CUR.end));
+  const cols = COLS1.concat(on2 ? [['hist', '前幾次分類']].concat(cols2().filter(c => !/^h[0-9]+$/.test(c[0])).map(c => c[0] === 'cg' ? ['cg', '本次分類'] : c)) : []);
+  $('defs').innerHTML = '<h4>欄位定義</h4><table>' + cols.filter(([k]) => k !== 'hist' || (CUR && CUR.idx > 0)).map(([k, t]) => `<tr><td>${t}</td><td>${defOf(k)}</td></tr>`).join('') + '</table>'
+    + (on2 ? '' : '<p>鎖定前期銷售分類並設定本次截止日後，會再列出本期各欄位的定義。</p>')
+    + `<h4>操作順序</h4><p>① 選年份季別與品牌，設定開帳日與條件 →「確定」→「🔒 鎖定前期銷售分類」。② 設定本次資料截止日與本期 N / M →「確定」→「🔒 鎖定第 1 次」。資料更新到新的銷售日後，再做第 2 次、第 3 次…。每一次要鎖定後才能做下一次，只能從最後一次往回解除。各年份季別、IG / IR 分開記錄，保存在此瀏覽器中。</p>
+    <h4>手動調整</h4><p>表中分類僅供參考。未鎖定時，「前期銷售分類」與「本次分類」都可直接改選 A / B / C；改過的以虛線框與「✎ 原 X」標示，可用篩選「✎ 僅手動調整」查看。「目前列出的降級款全部『不降』」可一次維持上一次分類。鎖定時手動結果一併鎖定，下一次即以它為基準；解除鎖定後手動調整會還原為可編輯。</p>`;
+}
+let DEFS_ON = localStorage.getItem('sellrate-defs-open') === '1';
+function showDefs(){ $('defs').hidden = !DEFS_ON; $('defsBtn').textContent = DEFS_ON ? '📖 隱藏欄位定義說明' : '📖 顯示欄位定義說明'; if (DEFS_ON) renderDefs(); }
+$('defsBtn').addEventListener('click', () => { DEFS_ON = !DEFS_ON; localStorage.setItem('sellrate-defs-open', DEFS_ON ? '1' : '0'); showDefs(); });
+const NUMK = ['inQ','pre','rate','catRate','ratio','catAvg','open','post','cur','days','curRate','dayRate','catDay','dayRatio'];
+let sortK = 'c', sortDir = 1;
+function sortRows(rows, k, dir){
+  return rows.sort((a,b) => {
+    const x = a[k], y = b[k];
+    if (x == null) return 1; if (y == null) return -1;
+    if (typeof x === 'string') return x.localeCompare(y) * dir || a.c.localeCompare(b.c);
+    return (x - y) * dir || a.c.localeCompare(b.c);
+  });
+}
+function tot(rows){
+  const t = { inQ:0, pre:0, open:0, rp:0, post:0, cur:0, po:0, op:0, has:false };
+  for (const i of rows) {
+    t.inQ += i.inQ; t.pre += i.pre; t.open += i.open; if (i.inQ > 0) t.rp += i.pre;
+    if (i.post != null) { t.has = true; t.post += i.post; t.cur += i.cur; if (i.open > 0) { t.po += i.post; t.op += i.open; } }
+  }
+  t.rate = t.inQ > 0 ? t.rp / t.inQ : null;
+  t.curRate = t.op > 0 ? t.po / t.op : null;
+  return t;
+}
+// 可手動調整的分組下拉選單：預設＝系統計算值，改選其他即為手動調整
+function ovrSel(kind, c, val, calc, man){
+  return `<select class="ovr g${val}${man ? ' man' : ''}" data-ovr="${kind}" data-c="${esc(c)}" title="${man ? `手動調整（系統計算為 ${calc}）` : '系統計算值，可直接改選'}">`
+    + ['A','B','C'].map(g => `<option value="${g}"${g === val ? ' selected' : ''}>${g}${g === calc ? '（計算）' : ''}</option>`).join('')
+    + `</select>${man ? ` <span class="sub" style="color:var(--accent)" title="系統計算為 ${calc}">✎ 原 ${calc}</span>` : ''}`;
+}
+const manTag = calc => ` <span class="sub" style="color:var(--accent)" title="鎖定前手動調整，系統計算為 ${calc}">✎ 原 ${calc}</span>`;
+function renderDetail(rows){
+  const L = lockOf(), on2 = !!(CUR && toInt(CUR.end)), COLS = on2 ? COLS1.concat(cols2()) : COLS1;
+  if (!COLS.some(c => c[0] === sortK)) { sortK = 'c'; sortDir = 1; }
+  sortRows(rows, sortK, sortDir);
+  const head = '<thead><tr>' + COLS.map(([k,t,a]) => `<th class="${a||''}" data-k="${k}"${defOf(k) ? ` title="${esc(defOf(k))}"` : ''}>${t}${sortK===k?`<span class="ar">${sortDir>0?'▲':'▼'}</span>`:''}</th>`).join('') + '</tr></thead>';
+  const body = rows.map(i => {
+    let h = `<tr><td class="l s0">${i.brand}</td><td class="l s1">${esc(i.c)}${i.noInv?' <span class="muted" title="無入庫紀錄">*</span>':''}</td><td class="l">${catName(i.cat)}</td>
+      <td>${fmt(i.inQ)}</td><td class="${i.pre<0?'neg':''}">${fmt(i.pre)}</td><td>${pct(i.rate)}</td>
+      <td class="muted">${pct(i.catRate)}</td><td>${rx(i.ratio)}</td><td class="l muted">${i.g0}</td><td class="muted">${i.catAvg == null ? '—' : i.catAvg.toFixed(1)}</td>
+      <td class="l">${!L && i.gCalc !== '—' ? ovrSel('pre', i.c, i.g, i.gCalc, i.gMan) : pill(i.g)}${L && i.g !== '—' ? ' <span title="已鎖定">🔒</span>' : ''}${L && i.gMan ? manTag(i.gCalc) : ''}${i.up && !L && !i.gMan ? ' <span class="sub" style="color:var(--a)" title="前期銷量 ≥ 類別平均銷量 × ' + P1().k + '">▲銷量提升</span>' : ''}</td>
+      <td class="${i.open<0?'neg':''}">${fmt(i.open)}</td>`;
+    if (on2) {
+      for (let k = 0; k < CUR.idx; k++) h += `<td class="l hist">${pill(i['h' + k])}</td>`;
+      const daysCell = !CUR.locked && CUR.idx === 0
+        ? `<input class="days${i.daysEst ? ' est' : ''}" type="number" min="1" step="1" data-days="${esc(i.c)}" value="${i.days}" title="${i.daysEst ? '暫估值，可直接修改' : '已手動填寫，清空可還原暫估'}">`
+        : `<span title="${CUR.idx > 0 && i.days1 != null ? `第 1 次 ${i.days1} 天 + 相隔 ${CUR.gap} 天` : '鎖定時的天數'}">${i.days}</span>`;
+      h += `<td class="cur ${i.post<0?'neg':''}">${fmt(i.post)}</td><td class="cur ${i.cur<0?'neg':''}">${fmt(i.cur)}</td>
+      <td class="cur">${daysCell}</td>
+      <td class="cur">${pct(i.curRate)}</td><td class="cur">${pd(i.dayRate)}</td><td class="cur muted">${pd(i.catDay)}</td><td class="cur">${rx(i.dayRatio)}</td>
+      <td class="l cur muted">${i.dg}</td>
+      <td class="l cur">${!CUR.locked && i.base !== '—' ? ovrSel('r', i.c, i.cg, i.cgCalc, i.cgMan) : pill(i.cg)}${CUR.locked && i.cg !== '—' ? ' 🔒' : ''}${CUR.locked && i.cgMan ? manTag(i.cgCalc) : ''}${i.down ? ` <span class="sub" style="color:var(--c)">▼ ${i.base}→${i.cg}</span>` : ''}${i.upM ? ` <span class="sub" style="color:var(--a)">▲ ${i.base}→${i.cg}</span>` : ''}</td>`;
+    }
+    return h + '</tr>';
+  }).join('');
+  const t = tot(rows);
+  let foot = `<tfoot><tr><td class="l s0" colspan="3">合計 ${rows.length.toLocaleString()} 款</td><td>${fmt(t.inQ)}</td><td>${fmt(t.pre)}</td><td>${pct(t.rate)}</td><td></td><td></td><td></td><td></td><td></td><td>${fmt(t.open)}</td>`;
+  if (on2) foot += '<td></td>'.repeat(CUR.idx) + `<td>${fmt(t.post)}</td><td>${fmt(t.cur)}</td><td></td><td>${pct(t.curRate)}</td><td></td><td></td><td></td><td></td><td></td>`;
+  $('tD').innerHTML = head + '<tbody>' + body + '</tbody>' + foot + '</tr></tfoot>';
+  $('cnt').textContent = `共 ${rows.length.toLocaleString()} 款` + (on2 ? `　·　目前顯示：${rName(CUR.idx)}（截止 ${CUR.end}）${CUR.locked ? ' 🔒' : '・編輯中'}` : '');
+}
+
+// ---------- 類別彙總 ----------
+function sumRows(rows){
+  const m = {};
+  for (const i of rows) {
+    const o = m[i.cat] || (m[i.cat] = { cat: i.cat, n: 0, A: 0, B: 0, C: 0, X: 0, cA: 0, cB: 0, cC: 0, dn: 0, items: [], catDay: i.catDay });
+    o.n++; o[i.g === '—' ? 'X' : i.g]++;
+    if (i.cg && i.cg !== '—') o['c' + i.cg]++;
+    if (i.down) o.dn++;
+    o.items.push(i);
+  }
+  return Object.values(m).map(o => ({ ...o, ...tot(o.items) })).sort((a,b) => CAT_KEYS.indexOf(a.cat) - CAT_KEYS.indexOf(b.cat));
+}
+function renderSum(rows){
+  const on2 = !!(CUR && toInt(CUR.end)), S2 = sumRows(rows);
+  $('sumTitle').textContent = '依類別彙總（套用上方篩選）' + (on2 ? `　·　本期欄位為${rName(CUR.idx)}（截止 ${CUR.end}）` : '');
+  const tr = o => `<td>${o.n}</td><td><span class="pill pA">${o.A}</span></td><td><span class="pill pB">${o.B}</span></td><td><span class="pill pC">${o.C}</span></td><td class="muted">${o.X||''}</td><td>${fmt(o.inQ)}</td><td>${fmt(o.pre)}</td><td>${pct(o.rate)}</td><td>${fmt(o.open)}</td>`
+    + (on2 ? `<td class="cur">${fmt(o.post)}</td><td class="cur">${fmt(o.cur)}</td><td class="cur">${pct(o.curRate)}</td><td class="cur muted">${o.catDay === undefined ? '' : pd(o.catDay)}</td>
+       <td class="cur"><span class="pill pA">${o.cA}</span></td><td class="cur"><span class="pill pB">${o.cB}</span></td><td class="cur"><span class="pill pC">${o.cC}</span></td><td class="cur" style="color:var(--c)">${o.dn || ''}</td>` : '');
+  let html = '<thead><tr><th class="l">品牌</th><th class="l">類別</th><th>N / M</th><th>款數</th><th>前期 A</th><th>前期 B</th><th>前期 C</th><th>無入庫</th><th>入庫件數</th><th>前期銷量</th><th>類別總銷率</th><th>期初庫存量</th>'
+    + (on2 ? '<th class="cur">累計本期銷售件數</th><th class="cur">本期庫存</th><th class="cur">本期銷率</th><th class="cur">類別平均天銷率</th><th class="cur">本次 A</th><th class="cur">本次 B</th><th class="cur">本次 C</th><th class="cur">本次降級</th>' : '')
+    + '</tr></thead><tbody>';
+  html += S2.map(o => { const t = thr1(o.cat); return `<tr><td class="l">${BU()}</td><td class="l">${catName(o.cat)}</td><td class="muted">${t.n} / ${t.m}</td>${tr(o)}</tr>`; }).join('');
+  const all = { n: rows.length, A:0,B:0,C:0,X:0, cA:0,cB:0,cC:0, dn:0, ...tot(rows) };
+  rows.forEach(i => { all[i.g === '—' ? 'X' : i.g]++; if (i.cg && i.cg !== '—') all['c' + i.cg]++; if (i.down) all.dn++; });
+  html += `</tbody><tfoot><tr><td class="l" colspan="3">合計</td>${tr(all)}</tr></tfoot>`;
+  $('tS').innerHTML = html;
+  return S2;
+}
+
+// ---------- 本期分組總覽 ----------
+function roundsTable(rows){
+  const L = lockOf(); if (!L) return [];
+  const cut = toInt(L.cutoff), codes = new Set(rows.map(i => i.c)), open = rows.reduce((s,i) => s + (i.open > 0 ? i.open : 0), 0);
+  const sales = DATA.sales.filter(r => codes.has(r[0]) && r[1] >= cut);
+  const cnt = (getG) => { const o = { A:0, B:0, C:0 }; rows.forEach(i => { const g = getG(i); if (o[g] != null) o[g]++; }); return o; };
+  const out = [{ name: '前期（鎖定）', end: '', n2: '', m2: '', ...cnt(i => i.g), dn: '', dt: '', post: '', rate: '', state: '🔒' }];
+  const ends = L.rounds.map((R, idx) => ({ R, idx, locked: true }));
+  if (toInt(S.end)) ends.push({ R: { end: S.end, n2: S.n2, m2: S.m2 }, idx: L.rounds.length, locked: false });
+  for (const { R, idx, locked } of ends) {
+    const e = toInt(R.end), post = sales.reduce((s,r) => s + (r[1] <= e ? r[2] : 0), 0);
+    if (!locked && !(CUR && !CUR.locked)) {   // 正在看已鎖定次別時，編輯中次別尚未計算
+      out.push({ name: rName(idx), end: R.end, n2: R.n2, m2: R.m2, A: '', B: '', C: '', dn: '', dt: '', post, rate: open > 0 ? post / open : null, state: '編輯中（點擊查看）', idx });
+      continue;
+    }
+    const getG = locked ? (i => i.hist[idx]) : (i => i.cg);
+    const prev = idx === 0 ? (i => i.g) : (i => i.hist[idx - 1]);
+    const c = cnt(getG);
+    out.push({ name: rName(idx), end: R.end, n2: R.n2, m2: R.m2, ...c,
+      dn: rows.filter(i => { const a = prev(i), b = getG(i); return RANK[a] != null && RANK[b] != null && b !== a; }).length,
+      dt: rows.filter(i => { const b = getG(i); return RANK[i.g] != null && RANK[b] != null && b !== i.g; }).length,
+      post, rate: open > 0 ? post / open : null, state: locked ? '🔒' : '編輯中', idx });
+  }
+  return out;
+}
+function renderRounds(rows){
+  const T = roundsTable(rows);
+  $('tR').innerHTML = '<thead><tr><th class="l">次別</th><th class="l">截止日</th><th>本期 N / M</th><th>A</th><th>B</th><th>C</th><th>本次降級款數</th><th>累計降級（與前期比）</th><th>累計本期銷售件數</th><th>本期銷率</th><th class="l">狀態</th></tr></thead><tbody>'
+    + T.map(o => `<tr${o.idx != null ? ` data-round="${o.idx}" style="cursor:pointer" title="點擊查看此次明細"` : ''}><td class="l"><b>${o.name}</b></td><td class="l">${o.end}</td><td class="muted">${o.n2 === '' ? '' : o.n2 + ' / ' + o.m2}</td>
+      ${['A','B','C'].map(g => `<td>${o[g] === '' ? '' : `<span class="pill p${g}">${o[g]}</span>`}</td>`).join('')}
+      <td style="color:var(--c)">${o.dn === '' ? '' : o.dn}</td><td style="color:var(--c)">${o.dt === '' ? '' : o.dt}</td><td>${o.post === '' ? '' : fmt(o.post)}</td><td>${o.rate === '' ? '' : pct(o.rate)}</td><td class="l">${o.state}</td></tr>`).join('')
+    + '</tbody>';
+  return T;
+}
+
+// ---------- KPI ----------
+function renderKpi(rows){
+  const L = lockOf(), on2 = !!(CUR && toInt(CUR.end)), t = tot(rows), cnt = (key, g) => rows.filter(i => i[key] === g).length;
+  const k = (l, v, s='') => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  const abc = key => ['A','B','C'].map(g => `${pill(g)} ${cnt(key, g)}`).join('　');
+  const mp = rows.filter(i => i.gMan).length;
+  let h = k('款數', rows.length.toLocaleString(), `前期 ${abc('g')}` + (mp ? `　·　✎ 手動 ${mp}` : '')) +
+    k('入庫件數', fmt(t.inQ)) + k('前期銷量', fmt(t.pre)) +
+    k('前期整體銷率', pct(t.rate), '有入庫款之前期銷量 ÷ 入庫') +
+    k('期初庫存量', fmt(t.open), '入庫 − 前期銷量');
+  if (on2) h += k(`${rName(CUR.idx)}累計銷售件數`, fmt(t.post), `截止 ${CUR.end}　·　本期銷率 ${pct(t.curRate)}`) +
+    k('本期庫存', fmt(t.cur), '期初庫存 − 累計本期銷售件數') +
+    k(`${rName(CUR.idx)}分類`, '', abc('cg')) +
+    k('本次降級款數', rows.filter(i => i.down).length.toLocaleString(), `與前期比累計降級 ${rows.filter(i => i.downTotal).length}` + (rows.some(i => i.cgMan) ? `　·　✎ 手動 ${rows.filter(i => i.cgMan).length}` : ''));
+  $('kpis').innerHTML = h;
+}
+
+// ---------- 步驟狀態 ----------
+function renderSteps(){
+  const L = lockOf(), P = P1();
+  $('step1').classList.toggle('done', !!L);
+  $('step2').classList.toggle('off', !L);
+  $('st1').className = 'status ' + (L ? 'st-lock' : 'st-open');
+  $('st1').textContent = L ? `🔒 已鎖定（${BU()}，開帳日 ${L.cutoff}）` : '未鎖定';
+  document.querySelectorAll('.s1in, #catgrid input').forEach(el => el.disabled = !!L);
+  $('lockbar').innerHTML = L
+    ? `<span class="sub">已於 ${L.at} 鎖定 ${BU()} 前期銷售分類。</span><button id="unlock">解除鎖定（重新設定前期）</button>`
+    : `<button id="lock" class="pri big">🔒 鎖定前期銷售分類</button>${Object.keys(ovr().pre).length ? `<button id="clearPre">清除前期手動調整（${Object.keys(ovr().pre).length} 款）</button>` : ''}<span class="sub">表中「前期銷售分類」可直接改選 A / B / C（改過的標 ✎）。確認無誤後鎖定，才能進行第 2 步本期分類。</span>`;
+  $('gate2').hidden = !!L; $('body2').hidden = !L;
+  $('rule1').innerHTML = `對比值 ＝ 前期銷率 ÷ 類別總銷率；<b>&gt; ${P.n}</b> ${pill('A')}　<b>${P.m} ～ ${P.n}</b>（含）${pill('B')}　<b>&lt; ${P.m}</b> ${pill('C')}<br>銷量提升：前期銷量 <b>≥ 類別平均銷量 × ${P.k}</b>（類別平均＝同類別前期銷量合計 ÷ 款數）則升一級，C→B、B→A`
+    + (Object.values(P.cat || {}).some(o => o && ((o.n ?? '') !== '' || (o.m ?? '') !== '')) ? '　<span style="color:var(--accent)">· 部分類別已個別設定</span>' : '');
+  $('fCurWrap').hidden = !CUR || !toInt(CUR.end);
+  let applied = `目前結果：品牌 <b>${BU()}</b>　·　開帳日 <b>${P.cutoff || '未設'}</b>　·　前期 N/M <b>${P.n} / ${P.m}</b>　·　銷量提升倍數 <b>${P.k}</b>`;
+  if (!L) { $('st2').textContent = ''; $('st2').className = 'status'; $('applied').innerHTML = applied; return; }
+
+  const w = L.rounds.length;
+  $('st2').className = 'status st-open';
+  $('st2').textContent = w ? `已鎖定 ${w} 次，進行${rName(w)}` : `進行${rName(0)}`;
+  $('chips').innerHTML = L.rounds.map((R, i) => `<button class="chip lk${CUR.idx === i ? ' on' : ''}" data-view="${i}">${rName(i)}　~${R.end.slice(5)}</button>`).join('')
+    + `<button class="chip wk${!CUR.locked ? ' on' : ''}" data-view="w">${rName(w)}（編輯中）</button>`;
+  $('fCurLbl').textContent = `${rName(CUR.idx)}分類`;
+  $('fCur').querySelector('option[value="down"]').textContent = `僅${rName(CUR.idx)}降級款`;
+  $('work2').hidden = CUR.locked; $('view2').hidden = !CUR.locked;
+  if (CUR.locked) {
+    const R = CUR.R, last = CUR.idx === w - 1;
+    $('view2').innerHTML = `<div class="rule">${rName(CUR.idx)} 🔒 已鎖定：截止日 <b>${R.end}</b>　·　本期 N/M <b>${R.n2} / ${R.m2}</b>　·　鎖定於 ${R.at}</div>
+      <div class="lockbar">${last ? `<button id="unlockR">解除${rName(CUR.idx)}鎖定</button>` : `<span class="sub">要修改此次，需先從最後一次依序解除。</span>`}<button data-view="w">前往${rName(w)}（編輯中）</button></div>`
+      + (last && dataLast() <= toInt(R.end) ? `<div class="rule" style="color:var(--b)">要進行${rName(w)}本期分類：需等資料更新到 ${R.end} 之後的銷售，截止日會自動帶入最新的銷售日。</div>` : '');
+  } else {
+    $('end').min = ymd(minEnd(L));
+    const base = w ? rName(w - 1) : '前期';
+    $('rule2').innerHTML = `本次：開帳日 <b>${L.cutoff}</b> 起累計到截止日 <b>${S.end || '未設'}</b>；天銷率對比值 <b>&gt; ${S.n2}</b> ${pill('A')}　<b>${S.m2} ～ ${S.n2}</b>（含）${pill('B')}　<b>&lt; ${S.m2}</b> ${pill('C')} → 天銷率分組<br>
+      ${rName(w)}分類：以<b>${base}鎖定的分類</b>為基準，<b>不升級</b>；天銷率分組較低時<b>只降一級</b>（A→B、B→C）<br>
+      上市天數：${w === 0 ? '各款天數（暫估或手填），可在表格中修改' : `第 1 次天數 + 相隔 <b>${toInt(S.end) ? diffDays(toInt(S.end), toInt(L.rounds[0].end)) : '—'}</b> 天（${L.rounds[0].end} → ${S.end || '未設'}），從開帳日累計`}`
+      + (w && dataLast() <= toInt(L.rounds[w-1].end) ? `<br><span style="color:var(--c)">目前資料最後銷售日 ${ymd(dataLast())} 未晚於上一次截止日 ${L.rounds[w-1].end}，需等資料更新後再進行。</span>` : '');
+    const mn = Object.keys(ovr().r).length;
+    $('lockbar2').innerHTML = `<button id="lockR" class="pri big">🔒 鎖定${rName(w)}</button>
+      <button id="keepAll">目前列出的降級款全部「不降」</button>${mn ? `<button id="clearR">清除手動調整（${mn} 款）</button>` : ''}
+      <span class="sub">表中「${rName(w)}分類」可直接改選 A / B / C；改過的會標 ✎。鎖定後才能進行${rName(w + 1)}。</span>`;
+  }
+  applied += `　·　<b>${rName(CUR.idx)}</b> 截止 <b>${CUR.end || '未設'}</b>　·　本期 N/M <b>${CUR.n2} / ${CUR.m2}</b>${CUR.locked ? ' 🔒' : ''}`;
+  $('applied').innerHTML = applied;
+}
+
+let last = {};
+function render(){
+  const rows = filtered();
+  renderSteps();
+  renderDetail(rows.slice());
+  last.sum = renderSum(rows);
+  last.rounds = renderRounds(rows);
+  $('tabRounds').hidden = !lockOf();
+  last.rows = rows;
+  renderKpi(rows);
+  showDefs();
+  last.tag = S.season + '_' + BU() + '_開帳日' + (P1().cutoff || '未設') + (CUR && toInt(CUR.end) ? `_${rName(CUR.idx).replace(/\s/g,'')}` : '');
+}
+function recompute(){ compute(); render(); saveS(); }
+
+function fillInputs(){
+  const P = P1(), L = lockOf();
+  $('fBrand').value = S.brand;
+  $('cutoff').value = P.cutoff; $('n').value = P.n; $('m').value = P.m; $('k').value = P.k;
+  if (L && (!toInt(S.end) || toInt(S.end) < minEnd(L))) S.end = defaultEnd(L);
+  $('end').value = S.end; $('n2').value = S.n2; $('m2').value = S.m2;
+  $('catgrid').innerHTML = CAT_KEYS.map(k => { const o = (P.cat || {})[k] || {}; return `<div><span>${catName(k)}</span>N<input type="number" data-c="${k}" data-f="n" value="${o.n ?? ''}" placeholder="${P.n}">M<input type="number" data-c="${k}" data-f="m" value="${o.m ?? ''}" placeholder="${P.m}"></div>`; }).join('');
+}
+function initControls(){
+  useSeason(); useDays();
+  $('fSeason').innerHTML = SEASONS.map(x => `<option value="${x}"${x === S.season ? ' selected' : ''}>${x}${DATASETS[x] ? '' : '（尚無資料）'}</option>`).join('');
+  if (!S.cutoff) S.cutoff = defaultCutoff();
+  $('fCat').innerHTML = '<option value="" selected>全部</option><option value="__noOther">全部（不含其他）</option>' + CAT_KEYS.map(k => `<option value="${k}">${catName(k)}</option>`).join('');
+  const ds = DATA.sales.map(r => r[1]).filter(Boolean);
+  $('src').textContent = !ds.length ? `${S.season}：尚無資料（日後由資料庫直接取得）` : `${S.season}　·　資料：${SRC}　·　銷售日期 ${ymd(Math.min(...ds))} ~ ${ymd(Math.max(...ds))}　·　入庫 ${DATA.inv.length.toLocaleString()} 款`;
+  fillInputs();
+}
+
+// 條件欄位只先記錄，按「確定」才套用
+const markDirty = () => { $('dirty').hidden = false; };
+function readConditions(){
+  if (!lockOf()) {
+    S.cutoff = $('cutoff').value; S.n = $('n').value; S.m = $('m').value; S.k = $('k').value;
+    S.cat = {};
+    document.querySelectorAll('#catgrid input').forEach(i => { if (i.value !== '') (S.cat[i.dataset.c] = S.cat[i.dataset.c] || {})[i.dataset.f] = i.value; });
+  }
+  S.end = $('end').value; S.n2 = $('n2').value; S.m2 = $('m2').value;
+}
+function apply(scroll){
+  readConditions();
+  const L = lockOf();
+  if (L && toInt(S.end) && toInt(S.end) < minEnd(L)) {
+    alert(`本次截止日需晚於${L.rounds.length ? '上一次截止日 ' + L.rounds[L.rounds.length-1].end : '或等於開帳日 ' + L.cutoff}。`);
+    return;
+  }
+  if (L && toInt(S.end)) VIEW = null;
+  recompute();
+  $('dirty').hidden = true;
+  if (scroll) $('applied').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+['cutoff','n','m','k','end','n2','m2'].forEach(id => { $(id).addEventListener('input', markDirty); $(id).addEventListener('change', markDirty); });
+$('catgrid').addEventListener('input', markDirty);
+['step1','step2'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') apply(true); }));
+$('apply1').addEventListener('click', () => apply(true));
+$('apply2').addEventListener('click', () => apply(true));
+$('reset').addEventListener('click', () => { const b = S.brand, se = S.season; S = JSON.parse(JSON.stringify(DEF)); S.brand = b; S.season = se; S.cutoff = defaultCutoff(); fillInputs(); apply(false); });
+$('fSeason').addEventListener('change', e => {
+  readConditions(); S.season = e.target.value; VIEW = null; S.end = ''; initControls(); recompute(); $('dirty').hidden = true;
+});
+$('fBrand').addEventListener('change', e => {
+  readConditions(); S.brand = e.target.value; VIEW = null; S.end = ''; fillInputs(); recompute(); $('dirty').hidden = true;
+});
+$('step1').addEventListener('click', e => {
+  if (e.target.id === 'lock') {
+    if (!$('dirty').hidden) return alert('條件已變更但尚未套用，請先按「確定」檢視結果再鎖定。');
+    const n = ITEMS.filter(i => i.g !== '—').length;
+    if (!confirm(`鎖定 ${BU()} 的前期銷售分類（開帳日 ${S.cutoff}，共 ${n} 款）？\n鎖定後第 1 步條件將無法修改，並開始第 2 步本期分類。`)) return;
+    const g = {}; ITEMS.forEach(i => g[i.c] = i.g);
+    LOCKS[KEY()] = { cutoff: S.cutoff, n: S.n, m: S.m, k: S.k, cat: JSON.parse(JSON.stringify(S.cat)), at: nowStr(), g, manual: manMap(ITEMS, 'gMan'), rounds: [] };
+    ovr().pre = {}; ovr().r = {}; saveOvr();
+    saveLocks(); VIEW = null; S.end = ''; fillInputs(); recompute();
+    $('step2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else if (e.target.id === 'clearPre') {
+    const n = Object.keys(ovr().pre).length;
+    if (!n || !confirm(`清除前期 ${n} 款手動調整，改回系統計算？`)) return;
+    ovr().pre = {}; saveOvr(); keepScroll(() => { compute(); render(); });
+  } else if (e.target.id === 'unlock') {
+    const L = LOCKS[KEY()], nr = (L.rounds || []).length;
+    if (!confirm(`解除 ${BU()} 的前期銷售分類鎖定？` + (nr ? `\n已鎖定的 ${nr} 次本期分類也會一併刪除。` : '') + '\n本期分類會隱藏，需重新鎖定後才能再進行。')) return;
+    Object.assign(S, { cutoff: L.cutoff, n: L.n, m: L.m, k: L.k, cat: L.cat || {} });
+    // 鎖定前的手動調整改回草稿，可繼續修改
+    const pre = {}; Object.keys(L.manual || {}).forEach(c => { if (L.g[c] != null) pre[c] = L.g[c]; });
+    ovr().pre = pre; ovr().r = {}; saveOvr();
+    delete LOCKS[KEY()]; saveLocks(); VIEW = null; fillInputs(); recompute();
+  }
+});
+$('step2').addEventListener('click', e => {
+  const L = lockOf(); if (!L) return;
+  const v = e.target.closest('[data-view]');
+  if (v) { VIEW = v.dataset.view === 'w' ? 'w' : +v.dataset.view; compute(); render(); return; }
+  if (e.target.id === 'lockR') {
+    if (!$('dirty').hidden) return alert('條件已變更但尚未套用，請先按「確定」檢視結果再鎖定。');
+    if (!toInt(S.end)) return alert('請先設定本次截止日。');
+    const w = L.rounds.length, dn = ITEMS.filter(i => i.down).length, mn = ITEMS.filter(i => i.cgMan).length;
+    if (!confirm(`鎖定${rName(w)}（截止日 ${S.end}，本期 N/M ${S.n2} / ${S.m2}）？\n本次降級 ${dn} 款，手動調整 ${mn} 款。鎖定後才能進行${rName(w + 1)}。`)) return;
+    const g = {}; ITEMS.forEach(i => g[i.c] = i.cg);
+    const days = {}; ITEMS.forEach(i => days[i.c] = i.days);
+    L.rounds.push({ end: S.end, n2: S.n2, m2: S.m2, at: nowStr(), g, days, manual: manMap(ITEMS, 'cgMan') });
+    ovr().r = {}; saveOvr();
+    saveLocks(); VIEW = null; S.end = ''; fillInputs(); recompute();
+  } else if (e.target.id === 'keepAll') {
+    const rows = last.rows.filter(i => i.down);
+    if (!rows.length) return alert('目前列出的款中沒有降級款。');
+    if (!confirm(`將目前列出的 ${rows.length} 款降級款全部改為「不降」（維持${CUR.idx ? rName(CUR.idx - 1) : '前期'}分類）？`)) return;
+    rows.forEach(i => ovr().r[i.c] = i.base); saveOvr(); keepScroll(() => { compute(); render(); });
+  } else if (e.target.id === 'clearR') {
+    const n = Object.keys(ovr().r).length;
+    if (!n || !confirm(`清除本次 ${n} 款手動調整，改回系統計算？`)) return;
+    ovr().r = {}; saveOvr(); keepScroll(() => { compute(); render(); });
+  } else if (e.target.id === 'unlockR') {
+    const idx = L.rounds.length - 1;
+    if (!confirm(`解除${rName(idx)}的鎖定？此次的分類會改回可編輯。`)) return;
+    const R = L.rounds.pop();
+    Object.assign(S, { end: R.end, n2: R.n2, m2: R.m2 });
+    const r = {}; Object.keys(R.manual || {}).forEach(c => { if (R.g[c] != null) r[c] = R.g[c]; });
+    ovr().r = r; saveOvr();
+    saveLocks(); VIEW = null; fillInputs(); recompute();
+  }
+});
+$('tR').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-round]'); if (!tr) return;
+  const L = lockOf(), idx = +tr.dataset.round;
+  VIEW = idx < L.rounds.length ? idx : null; compute(); render();
+  document.querySelector('.tab[data-t="detail"]').click();
+  $('step2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+['fCat','fGrp','fCur'].forEach(id => $(id).addEventListener('change', render));
+$('fQ').addEventListener('input', render);
+function keepScroll(fn){ const box = document.querySelector('#v-detail .tbl'), t = box.scrollTop, l = box.scrollLeft; fn(); box.scrollTop = t; box.scrollLeft = l; }
+$('tD').addEventListener('click', e => {
+  const th = e.target.closest('th'); if (!th || !th.dataset.k) return;
+  const k = th.dataset.k; if (sortK === k) sortDir = -sortDir; else { sortK = k; sortDir = NUMK.includes(k) ? -1 : 1; }
+  renderDetail(last.rows.slice());
+});
+$('tD').addEventListener('change', e => {
+  const sel = e.target.closest('select[data-ovr]');
+  if (sel) {
+    const it = ITEMS.find(i => i.c === sel.dataset.c); if (!it) return;
+    const store = ovr()[sel.dataset.ovr], calc = sel.dataset.ovr === 'pre' ? it.gCalc : it.cgCalc;
+    if (sel.value === calc) delete store[it.c]; else store[it.c] = sel.value;
+    saveOvr(); keepScroll(() => { compute(); render(); }); return;
+  }
+  const inp = e.target.closest('input[data-days]'); if (!inp) return;
+  const v = parseInt(inp.value, 10);
+  if (v > 0) DAYS[inp.dataset.days] = v; else delete DAYS[inp.dataset.days];
+  saveObj('sellrate-days-v1', DAYS_ALL); keepScroll(() => { compute(); render(); });
+});
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
+  ['detail','sum','rounds'].forEach(t => $('v-' + t).hidden = t !== b.dataset.t);
+}));
+
+// ---------- CSV ----------
+function csv(name, header, rows){
+  const q = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; };
+  const txt = '﻿' + [header, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('csv').addEventListener('click', () => {
+  const L = lockOf(), on2 = !!(CUR && toInt(CUR.end)), rows = sortRows(last.rows.slice(), sortK, sortDir);
+  const h1 = ['品牌','貨號','類別','入庫件數','前期銷量','前期銷率','類別總銷率','對比值','對比值分類','類別平均銷量','銷量提升','前期銷售分類','前期手動調整','期初庫存量'];
+  const hist = L ? L.rounds.map((R, i) => `${rName(i).replace(/\s/g,'')}分類(~${R.end})`) : [];
+  const h2 = on2 ? ['本次','本次截止日','累計本期銷售件數','本期庫存','上市天數','上市天數暫估','本期銷率','天銷率','類別平均天銷率','天銷率對比值','天銷率分組','基準分類','本次分類','本次手動調整','本次降級'] : [];
+  csv(`貨號明細_${last.tag}.csv`, h1.concat(on2 ? hist.slice(0, CUR.idx) : hist, h2), rows.map(i => {
+    const r = [i.brand, i.c, catName(i.cat), i.inQ, i.pre, r4(i.rate), r4(i.catRate), r4(i.ratio), i.g0, i.catAvg == null ? '' : Math.round(i.catAvg*10)/10, i.up ? '是' : '', i.g, i.gMan ? '是(原' + i.gCalc + ')' : '', i.open];
+    const hr = L ? L.rounds.map((R, k) => i.hist ? i.hist[k] : '') : [];
+    const r2 = on2 ? [rName(CUR.idx).replace(/\s/g,''), CUR.end, i.post, i.cur, i.days, i.daysEst ? '是' : '', r4(i.curRate), r6(i.dayRate), r6(i.catDay), r4(i.dayRatio), i.dg, i.base, i.cg, i.cgMan ? '是(原' + i.cgCalc + ')' : '', i.down ? '是' : ''] : [];
+    return r.concat(on2 ? hr.slice(0, CUR.idx) : hr, r2);
+  }));
+});
+$('csv2').addEventListener('click', () => {
+  const on2 = !!(CUR && toInt(CUR.end));
+  const h = ['品牌','類別','N','M','款數','前期A','前期B','前期C','無入庫','入庫件數','前期銷量','類別總銷率','期初庫存量'].concat(on2 ? ['累計本期銷售件數','本期庫存','本期銷率','類別平均天銷率','本次A','本次B','本次C','本次降級'] : []);
+  csv(`類別彙總_${last.tag}.csv`, h, last.sum.map(o => { const t = thr1(o.cat);
+    const r = [BU(), catName(o.cat), t.n, t.m, o.n, o.A, o.B, o.C, o.X, o.inQ, o.pre, r4(o.rate), o.open];
+    return on2 ? r.concat([o.post, o.cur, r4(o.curRate), r6(o.catDay), o.cA, o.cB, o.cC, o.dn]) : r; }));
+});
+$('csv3').addEventListener('click', () => csv(`本期分組總覽_${BU()}.csv`, ['次別','截止日','本期N','本期M','A','B','C','本次降級款數','累計降級','累計本期銷售件數','本期銷率','狀態'],
+  last.rounds.map(o => [o.name, o.end, o.n2, o.m2, o.A, o.B, o.C, o.dn, o.dt, o.post, o.rate === '' ? '' : r4(o.rate), o.state === '🔒' ? '已鎖定' : o.state])));
+
+initControls(); apply(false);
+</script>
+</body>
+</html>

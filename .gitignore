@@ -1,0 +1,6 @@
+node_modules/
+# 真實銷售資料與內嵌資料的網頁不進版控
+*.xlsx
+*.xls
+*.csv
+dist/
