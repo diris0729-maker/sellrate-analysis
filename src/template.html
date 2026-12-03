@@ -75,6 +75,7 @@ th[title]{text-decoration:underline dotted;text-underline-offset:3px}
 th.cur{background:var(--accent-soft)}
 th.cur,td.cur{border-left:0}
 th.s0,td.s0{position:sticky;left:0;z-index:2;background:var(--surface);min-width:52px}
+#tD.nobrand th.s1,#tD.nobrand td.s1{left:0}
 th.s1,td.s1{position:sticky;left:52px;z-index:2;background:var(--surface);box-shadow:1px 0 0 var(--line)}
 thead th.s0,thead th.s1{z-index:3;background:var(--surface2)}
 tfoot td.s0{z-index:3;background:var(--surface2)}
@@ -470,7 +471,7 @@ let COLGRP = loadObj('sellrate-colgrp-v1', {});   // { pre: true } ＝ 該群已
 const grpOf = k => ['brand', 'c', 'cat'].includes(k) ? null : /^h[0-9]+$/.test(k) ? 'hist' : COLS1.some(c => c[0] === k) ? 'pre' : 'cur';
 // 收合時保留的欄：前期留「前期銷售分類」，歷次分類留最近一次，本期留「本次分類」
 let COLHIDE = loadObj('sellrate-colhide-v1', {});   // 欄位顯示選擇器：{ 欄位: true } ＝ 隱藏
-const FIXED = ['brand', 'c'];
+const FIXED = ['c'];   // 只有貨號固定顯示
 const colShown = (k, idx) => { if (!FIXED.includes(k) && COLHIDE[/^h[0-9]+$/.test(k) ? 'hist' : k]) return false; const g = grpOf(k); if (!g || !COLGRP[g]) return true; return g === 'hist' ? k === 'h' + (idx - 1) : GRP[g].keep.includes(k); };
 function grpRow(COLS, vis){
   const order = [], cnt = {}, all = {};
@@ -505,8 +506,14 @@ function applyColHide(vis){
   const t = $('tD');
   for (const tr of t.rows) {
     if (tr.classList.contains('grp') || tr.classList.contains('sec')) continue;
-    let j = 0; for (const c of tr.cells) { if (c.colSpan === 1 && !vis[j]) c.style.display = 'none'; j += c.colSpan; }
+    let j = 0;
+    for (const c of [...tr.cells]) {
+      const span = c.colSpan, n = vis.slice(j, j + span).filter(Boolean).length;   // 合併儲存格（如合計）只算顯示中的欄
+      if (!n) c.style.display = 'none'; else if (n < span) c.colSpan = n;
+      j += span;
+    }
   }
+  t.classList.toggle('nobrand', !vis[0]);
   const g = t.querySelector('tr.grp'); if (g) { const h = g.offsetHeight; t.querySelectorAll('thead tr.hd th').forEach(th => th.style.top = h + 'px'); }
 }
 function renderDetail(rows){
@@ -663,7 +670,7 @@ function renderSteps(){
   if (CUR.locked) {
     const R = CUR.R, last = CUR.idx === w - 1;
     $('view2').innerHTML = `<div class="rule">${rName(CUR.idx)} 🔒 已鎖定：截止日 <b>${R.end}</b>　·　本期 N/M <b>${R.n2} / ${R.m2}</b>　·　分類條件 ${+R.d2 > 0 ? `上市天數 ≥ <b>${+R.d2}</b> 天` : '上市天數 <b>不限</b>'}　·　鎖定於 ${R.at}</div>
-      <div class="lockbar">${last ? `<button id="unlockR">解除${rName(CUR.idx)}鎖定</button>` : `<span class="sub">要修改此次，需先從最後一次依序解除。</span>`}<button data-view="w">前往${rName(w)}（編輯中）</button></div>`
+      <div class="lockbar">${last ? `<button id="unlockR">解除${rName(CUR.idx)}鎖定</button>` : `<span class="sub">要修改此次，需先從最後一次依序解除。</span>`}<button id="expDown" class="pri">📤 匯出降價明細</button><button data-view="w">前往${rName(w)}（編輯中）</button></div>`
       + (last && dataLast() <= toInt(R.end) ? `<div class="rule" style="color:var(--b)">要進行${rName(w)}本期分類：需等資料更新到 ${R.end} 之後的銷售，截止日會自動帶入最新的銷售日。</div>` : '');
   } else {
     $('end').min = ymd(minEnd(L));
@@ -788,6 +795,10 @@ $('step2').addEventListener('click', e => {
     L.rounds.push({ end: S.end, n2: S.n2, m2: S.m2, d2: +S.d2 || 0, at: nowStr(), g, days, manual: manMap(ITEMS, 'cgMan') });
     ovr().r = {}; saveOvr();
     saveLocks(); VIEW = null; S.end = ''; fillInputs(); recompute();
+    if (confirm(`${rName(w)}已鎖定。要匯出這次的降價明細（A→B、B→C 貨號清單）嗎？
+之後也可在${rName(w)}的鎖定畫面按「📤 匯出降價明細」。`)) exportDown(w);
+  } else if (e.target.id === 'expDown') {
+    if (!exportDown(CUR.idx)) alert(`${rName(CUR.idx)}沒有降級的款，已匯出空白的降價明細。`);
   } else if (e.target.id === 'keepAll') {
     const rows = last.rows.filter(i => i.down);
     if (!rows.length) return alert('目前列出的款中沒有降級款。');
@@ -847,6 +858,18 @@ document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () =>
 }));
 
 // ---------- CSV ----------
+// 降價明細：某一次鎖定分類與上一次（第 1 次為前期）比較，依降級方向列出貨號
+function exportDown(idx){
+  const L = lockOf(); if (!L || !L.rounds[idx]) return;
+  const R = L.rounds[idx], base = idx === 0 ? L.g : L.rounds[idx - 1].g;
+  const cols = { 'A→B': [], 'B→C': [], 'A→C': [] };
+  for (const c of Object.keys(R.g).sort()) { const k = base[c] + '→' + R.g[c]; if (cols[k]) cols[k].push(c); }
+  const keys = Object.keys(cols).filter(k => k !== 'A→C' || cols[k].length);
+  const n = Math.max(0, ...keys.map(k => cols[k].length));
+  const rows = [keys].concat(Array.from({ length: n }, (_, r) => keys.map(k => cols[k][r] || '')));
+  csv(`降價明細_${S.season}_${BU()}_${rName(idx).replace(/ /g,'')}_截止${R.end}.csv`, ['降價明細:'], rows);
+  return keys.reduce((a, k) => a + cols[k].length, 0);
+}
 function csv(name, header, rows){
   const q = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; };
   const txt = '﻿' + [header, ...rows].map(r => r.map(q).join(',')).join('\r\n');
