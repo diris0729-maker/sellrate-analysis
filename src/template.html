@@ -44,6 +44,9 @@ button:hover{filter:brightness(.96)}
 .tbl{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
+th{white-space:normal;text-wrap:balance;min-width:3em;max-width:6.5em;line-height:1.3;vertical-align:bottom}
+th .ht{text-wrap:balance;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#tD thead tr.grp th{white-space:nowrap;max-width:none}
 th{position:sticky;top:0;background:var(--surface2);font-weight:600;font-size:12.5px;cursor:pointer;user-select:none;z-index:1}
 th.l,td.l{text-align:left}
 th .ar{color:var(--accent);margin-left:3px}
@@ -521,7 +524,7 @@ function renderDetail(rows){
   if (!COLS.some(c => c[0] === sortK)) { sortK = 'c'; sortDir = 1; }
   sortRows(rows, sortK, sortDir);
   const vis = COLS.map(([k]) => colShown(k, on2 ? CUR.idx : 0)), nVis = vis.filter(Boolean).length;
-  const head = '<thead>' + grpRow(COLS, vis) + '<tr class="hd">' + COLS.map(([k,t,a]) => `<th class="${a||''}" data-k="${k}"${defOf(k) ? ` title="${esc(defOf(k))}"` : ''}>${t}${sortK===k?`<span class="ar">${sortDir>0?'▲':'▼'}</span>`:''}</th>`).join('') + '</tr></thead>';
+  const head = '<thead>' + grpRow(COLS, vis) + '<tr class="hd">' + COLS.map(([k,t,a]) => `<th class="${a||''}" data-k="${k}"${defOf(k) ? ` title="${esc(t + '：' + defOf(k))}"` : ` title="${esc(t)}"`}><span class="ht">${t}${sortK===k?`<span class="ar">${sortDir>0?'▲':'▼'}</span>`:''}</span></th>`).join('') + '</tr></thead>';
   const rowHtml = i => {
     let h = `<tr${on2 && i.skip ? ' class="skip"' : ''}><td class="l s0">${i.brand}</td><td class="l s1">${esc(i.c)}${i.noInv?' <span class="muted" title="無入庫紀錄">*</span>':''}</td><td class="l">${catName(i.cat)}</td>
       <td>${fmt(i.inQ)}</td><td class="${i.pre<0?'neg':''}">${fmt(i.pre)}</td><td>${pct(i.rate)}</td>
@@ -670,7 +673,7 @@ function renderSteps(){
   if (CUR.locked) {
     const R = CUR.R, last = CUR.idx === w - 1;
     $('view2').innerHTML = `<div class="rule">${rName(CUR.idx)} 🔒 已鎖定：截止日 <b>${R.end}</b>　·　本期 N/M <b>${R.n2} / ${R.m2}</b>　·　分類條件 ${+R.d2 > 0 ? `上市天數 ≥ <b>${+R.d2}</b> 天` : '上市天數 <b>不限</b>'}　·　鎖定於 ${R.at}</div>
-      <div class="lockbar">${last ? `<button id="unlockR">解除${rName(CUR.idx)}鎖定</button>` : `<span class="sub">要修改此次，需先從最後一次依序解除。</span>`}<button id="expDown" class="pri">📤 匯出降價明細</button><button data-view="w">前往${rName(w)}（編輯中）</button></div>`
+      <div class="lockbar">${last ? `<button id="unlockR">解除${rName(CUR.idx)}鎖定</button>` : `<span class="sub">要修改此次，需先從最後一次依序解除。</span>`}<button id="expDown" class="pri">📤 匯出分組明細（Excel）</button><button data-view="w">前往${rName(w)}（編輯中）</button></div>`
       + (last && dataLast() <= toInt(R.end) ? `<div class="rule" style="color:var(--b)">要進行${rName(w)}本期分類：需等資料更新到 ${R.end} 之後的銷售，截止日會自動帶入最新的銷售日。</div>` : '');
   } else {
     $('end').min = ymd(minEnd(L));
@@ -795,10 +798,10 @@ $('step2').addEventListener('click', e => {
     L.rounds.push({ end: S.end, n2: S.n2, m2: S.m2, d2: +S.d2 || 0, at: nowStr(), g, days, manual: manMap(ITEMS, 'cgMan') });
     ovr().r = {}; saveOvr();
     saveLocks(); VIEW = null; S.end = ''; fillInputs(); recompute();
-    if (confirm(`${rName(w)}已鎖定。要匯出這次的降價明細（A→B、B→C 貨號清單）嗎？
-之後也可在${rName(w)}的鎖定畫面按「📤 匯出降價明細」。`)) exportDown(w);
+    if (confirm(`${rName(w)}已鎖定。要匯出這次的分組明細（Excel：本次鎖定分級、本次異動明細兩個工作表）嗎？
+之後也可在${rName(w)}的鎖定畫面按「📤 匯出分組明細」。`)) exportGroups(w);
   } else if (e.target.id === 'expDown') {
-    if (!exportDown(CUR.idx)) alert(`${rName(CUR.idx)}沒有降級的款，已匯出空白的降價明細。`);
+    exportGroups(CUR.idx);
   } else if (e.target.id === 'keepAll') {
     const rows = last.rows.filter(i => i.down);
     if (!rows.length) return alert('目前列出的款中沒有降級款。');
@@ -858,17 +861,58 @@ document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () =>
 }));
 
 // ---------- CSV ----------
-// 降價明細：某一次鎖定分類與上一次（第 1 次為前期）比較，依降級方向列出貨號
-function exportDown(idx){
+// ---------- Excel（.xlsx）匯出：不需外部套件，自行組出 xlsx 壓縮檔 ----------
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC_T[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipStore(files){   // files: [[檔名, 文字]]，不壓縮（STORE）
+  const enc = new TextEncoder(), out = [], cd = []; let off = 0;
+  for (const [name, text] of files) {
+    const n = enc.encode(name), d = enc.encode(text), crc = crc32(d);
+    const h = new DataView(new ArrayBuffer(30));
+    [[0,0x04034b50,4],[4,20,2],[6,0x0800,2],[8,0,2],[10,0,2],[12,0x21,2],[14,crc,4],[18,d.length,4],[22,d.length,4],[26,n.length,2],[28,0,2]].forEach(([o,v,z]) => z === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
+    const c = new DataView(new ArrayBuffer(46));
+    [[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0x0800,2],[10,0,2],[12,0,2],[14,0x21,2],[16,crc,4],[20,d.length,4],[24,d.length,4],[28,n.length,2],[30,0,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,off,4]].forEach(([o,v,z]) => z === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true));
+    out.push(new Uint8Array(h.buffer), n, d); cd.push(new Uint8Array(c.buffer), n);
+    off += 30 + n.length + d.length;
+  }
+  const cdSize = cd.reduce((x, u) => x + u.length, 0), e = new DataView(new ArrayBuffer(22));
+  [[0,0x06054b50,4],[4,0,2],[6,0,2],[8,files.length,2],[10,files.length,2],[12,cdSize,4],[16,off,4],[20,0,2]].forEach(([o,v,z]) => z === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
+  return new Blob([...out, ...cd, new Uint8Array(e.buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const xe = v => String(v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const colL = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+function sheetXml(rows, widths){
+  const cols = widths ? '<cols>' + widths.map((w, i) => `<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('') + '</cols>' : '';
+  const body = rows.map((r, ri) => `<row r="${ri+1}">` + r.map((v, ci) => v === '' || v == null ? '' : typeof v === 'number'
+    ? `<c r="${colL(ci)}${ri+1}"><v>${v}</v></c>` : `<c r="${colL(ci)}${ri+1}" t="inlineStr"><is><t>${xe(v)}</t></is></c>`).join('') + '</row>').join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${cols}<sheetData>${body}</sheetData></worksheet>`;
+}
+function xlsx(name, sheets){   // sheets: [{ name, rows, widths }]
+  const W = 'http://schemas.openxmlformats.org/', files = [
+    ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${W}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${W}package/2006/relationships"><Relationship Id="rId1" Type="${W}officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${W}spreadsheetml/2006/main" xmlns:r="${W}officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${xe(sh.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${W}package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i+1}" Type="${W}officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rIdS" Type="${W}officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${W}spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ...sheets.map((sh, i) => [`xl/worksheets/sheet${i+1}.xml`, sheetXml(sh.rows, sh.widths)])
+  ];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(zipStore(files)); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+// 分組明細（兩個工作表）：① 本次鎖定分級（A / B / C 各列貨號）② 本次異動明細（與上一次比較，第 1 次與前期比）
+const listCols = (keys, cols) => { const n = Math.max(0, ...keys.map(k => cols[k].length)); return Array.from({ length: n }, (_, r) => keys.map(k => cols[k][r] || '')); };
+function exportGroups(idx){
   const L = lockOf(); if (!L || !L.rounds[idx]) return;
-  const R = L.rounds[idx], base = idx === 0 ? L.g : L.rounds[idx - 1].g;
-  const cols = { 'A→B': [], 'B→C': [], 'A→C': [] };
-  for (const c of Object.keys(R.g).sort()) { const k = base[c] + '→' + R.g[c]; if (cols[k]) cols[k].push(c); }
-  const keys = Object.keys(cols).filter(k => k !== 'A→C' || cols[k].length);
-  const n = Math.max(0, ...keys.map(k => cols[k].length));
-  const rows = [keys].concat(Array.from({ length: n }, (_, r) => keys.map(k => cols[k][r] || '')));
-  csv(`降價明細_${S.season}_${BU()}_${rName(idx).replace(/ /g,'')}_截止${R.end}.csv`, ['降價明細:'], rows);
-  return keys.reduce((a, k) => a + cols[k].length, 0);
+  const R = L.rounds[idx], base = idx === 0 ? L.g : L.rounds[idx - 1].g, codes = Object.keys(R.g).sort();
+  const tag = `${S.season} ${BU()} ${rName(idx)}（截止 ${R.end}，鎖定於 ${R.at}）`;
+  const g = { A: [], B: [], C: [] }; codes.forEach(c => { if (g[R.g[c]]) g[R.g[c]].push(c); });
+  const d = { 'A→B': [], 'B→C': [], 'A→C': [] }; codes.forEach(c => { const k = base[c] + '→' + R.g[c]; if (d[k]) d[k].push(c); });
+  const dk = Object.keys(d).filter(k => k !== 'A→C' || d[k].length);
+  xlsx(`分組明細_${S.season}_${BU()}_${rName(idx).replace(/ /g,'')}_截止${R.end}.xlsx`, [
+    { name: '本次鎖定分級', widths: [12, 12, 12], rows: [['本次鎖定分級:'], [tag], ['A', 'B', 'C'], [g.A.length + ' 款', g.B.length + ' 款', g.C.length + ' 款'], ...listCols(['A','B','C'], g)] },
+    { name: '本次異動明細', widths: dk.map(() => 12), rows: [['降價明細:'], [tag + '　與' + (idx ? rName(idx - 1) : '前期') + '比較'], dk, dk.map(k => d[k].length + ' 款'), ...listCols(dk, d)] },
+  ]);
+  return dk.reduce((a, k) => a + d[k].length, 0);
 }
 function csv(name, header, rows){
   const q = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; };
