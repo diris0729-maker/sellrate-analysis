@@ -103,6 +103,9 @@ button:disabled,input:disabled,select:disabled{opacity:.6;cursor:not-allowed}
 input.days{width:62px;padding:2px 5px;text-align:right}
 input.days.est{color:var(--muted);font-style:italic}
 td.hist{background:var(--surface2)}
+tr.sec td{position:sticky;left:0;background:var(--surface2);font-weight:700;text-align:left;padding:8px 10px;border-top:2px solid var(--line)}
+tr.sec td .sub{font-weight:400;margin-left:8px}
+tr.skip td{color:var(--muted)}
 select.ovr{font-size:12px;font-weight:700;padding:1px 4px;border-radius:999px;cursor:pointer}
 select.ovr.gA{color:var(--a);background:var(--a-bg);border-color:transparent}
 select.ovr.gB{color:var(--b);background:var(--b-bg);border-color:transparent}
@@ -345,12 +348,14 @@ function compute(){
   for (const i of ITEMS) {
     const t = dt[i.cat];
     i.catDay = t && t.n ? t.s / t.n : null;
-    i.dayRatio = i.dayRate != null && i.catDay ? i.dayRate / i.catDay : null;
+    i.catDayN = t ? t.n : 0;   // 類別平均天銷率只用上市天數達條件的款計算
+    i.dayRatio = !i.skip && i.dayRate != null && i.catDay ? i.dayRate / i.catDay : null;
     i.dg = i.skip ? '—' : band(i.dayRatio, t2);
     i.base = CUR.idx === 0 ? i.g : i.hist[CUR.idx - 1];
     i.cgCalc = i.skip ? i.base : stepDown(i.base, i.dg);
     if (CUR.locked) { i.cg = CUR.R.g[i.c] != null ? CUR.R.g[i.c] : i.cgCalc; i.cgMan = !!(CUR.R.manual && CUR.R.manual[i.c]); }
     else { const o = ovr().r[i.c]; i.cgMan = o != null && i.base !== '—'; i.cg = i.cgMan ? o : i.cgCalc; }
+    i.sec = !i.skip && RANK[i.base] != null && i.cgCalc !== i.base ? 1 : 2;   // 1＝建議調整分組；2＝未達上市天數或建議不變
     i.down = RANK[i.cg] != null && RANK[i.base] != null && RANK[i.cg] > RANK[i.base];
     i.upM = RANK[i.cg] != null && RANK[i.base] != null && RANK[i.cg] < RANK[i.base];
     i.downTotal = RANK[i.cg] != null && RANK[i.g] != null && RANK[i.cg] > RANK[i.g];
@@ -390,7 +395,7 @@ const DEFS = {
   days: '第 1 次為各款填寫的天數（灰色斜體為 1～91 天的暫估值，可修改）；之後每次 ＝ 第 1 次天數 ＋（本次截止日 − 第 1 次截止日）。',
   curRate: '累計本期銷售件數 ÷ 期初庫存量。',
   dayRate: '本期銷率 ÷ 上市天數。',
-  catDay: '同類別各款天銷率相加 ÷ 款數（只計入上市天數達分類條件的款）。',
+  catDay: '同類別「上市天數達分類條件」各款的天銷率相加 ÷ 這些款的款數；未達條件的款不計入，也不算對比值。',
   dayRatio: '天銷率 ÷ 類別平均天銷率。',
   dg: '依天銷率對比值與本期 N / M 分組：大於 N 為 A；介於 M～N（含）為 B；小於 M 為 C。上市天數未達分類條件的款不分組，顯示「未達」。',
   cg: '以上一次鎖定的分類為基準（第 1 次以前期銷售分類為基準），不升級；天銷率分組較低時每次只降一級（A→B、B→C），C 維持 C。上市天數未達分類條件的款不加入本次分類，維持上一次分類。可手動改選。',
@@ -439,8 +444,8 @@ function renderDetail(rows){
   if (!COLS.some(c => c[0] === sortK)) { sortK = 'c'; sortDir = 1; }
   sortRows(rows, sortK, sortDir);
   const head = '<thead><tr>' + COLS.map(([k,t,a]) => `<th class="${a||''}" data-k="${k}"${defOf(k) ? ` title="${esc(defOf(k))}"` : ''}>${t}${sortK===k?`<span class="ar">${sortDir>0?'▲':'▼'}</span>`:''}</th>`).join('') + '</tr></thead>';
-  const body = rows.map(i => {
-    let h = `<tr><td class="l s0">${i.brand}</td><td class="l s1">${esc(i.c)}${i.noInv?' <span class="muted" title="無入庫紀錄">*</span>':''}</td><td class="l">${catName(i.cat)}</td>
+  const rowHtml = i => {
+    let h = `<tr${on2 && i.skip ? ' class="skip"' : ''}><td class="l s0">${i.brand}</td><td class="l s1">${esc(i.c)}${i.noInv?' <span class="muted" title="無入庫紀錄">*</span>':''}</td><td class="l">${catName(i.cat)}</td>
       <td>${fmt(i.inQ)}</td><td class="${i.pre<0?'neg':''}">${fmt(i.pre)}</td><td>${pct(i.rate)}</td>
       <td class="muted">${pct(i.catRate)}</td><td>${rx(i.ratio)}</td><td class="l muted">${i.g0}</td><td class="muted">${i.catAvg == null ? '—' : i.catAvg.toFixed(1)}</td>
       <td class="l">${!L && i.gCalc !== '—' ? ovrSel('pre', i.c, i.g, i.gCalc, i.gMan) : pill(i.g)}${L && i.g !== '—' ? ' <span title="已鎖定">🔒</span>' : ''}${L && i.gMan ? manTag(i.gCalc) : ''}${i.up && !L && !i.gMan ? ' <span class="sub" style="color:var(--a)" title="前期銷量 ≥ 類別平均銷量 × ' + P1().k + '">▲銷量提升</span>' : ''}</td>
@@ -457,7 +462,14 @@ function renderDetail(rows){
       <td class="l cur">${!CUR.locked && i.base !== '—' ? ovrSel('r', i.c, i.cg, i.cgCalc, i.cgMan) : pill(i.cg)}${CUR.locked && i.cg !== '—' ? ' 🔒' : ''}${CUR.locked && i.cgMan ? manTag(i.cgCalc) : ''}${i.down ? ` <span class="sub" style="color:var(--c)">▼ ${i.base}→${i.cg}</span>` : ''}${i.upM ? ` <span class="sub" style="color:var(--a)">▲ ${i.base}→${i.cg}</span>` : ''}${i.skip && !i.cgMan && i.base !== '—' ? ' <span class="sub muted" title="上市天數未達條件，維持上一次分類">維持</span>' : ''}</td>`;
     }
     return h + '</tr>';
-  }).join('');
+  };
+  let body;
+  if (on2) {
+    const sec = (n, title, sub) => { const rs = rows.filter(i => i.sec === n); return `<tr class="sec"><td colspan="${COLS.length}">${title}（${rs.length.toLocaleString()} 款）<span class="sub muted">${sub}</span></td></tr>` + rs.map(rowHtml).join(''); };
+    const base = CUR.idx ? rName(CUR.idx - 1) : '前期';
+    body = sec(1, '① 建議調整分組', `上市天數達條件、系統建議與${base}分類不同的款`)
+      + sec(2, '② 未達上市天數及建議不變', `${CUR.d2 > 0 ? `上市天數未達 ${CUR.d2} 天（不分類，維持${base}分類），以及` : ''}系統建議與${base}分類相同的款`);
+  } else body = rows.map(rowHtml).join('');
   const t = tot(rows);
   let foot = `<tfoot><tr><td class="l s0" colspan="3">合計 ${rows.length.toLocaleString()} 款</td><td>${fmt(t.inQ)}</td><td>${fmt(t.pre)}</td><td>${pct(t.rate)}</td><td></td><td></td><td></td><td></td><td></td><td>${fmt(t.open)}</td>`;
   if (on2) foot += '<td></td>'.repeat(CUR.idx) + `<td>${fmt(t.post)}</td><td>${fmt(t.cur)}</td><td></td><td>${pct(t.curRate)}</td><td></td><td></td><td></td><td></td><td></td>`;
@@ -469,10 +481,11 @@ function renderDetail(rows){
 function sumRows(rows){
   const m = {};
   for (const i of rows) {
-    const o = m[i.cat] || (m[i.cat] = { cat: i.cat, n: 0, A: 0, B: 0, C: 0, X: 0, cA: 0, cB: 0, cC: 0, dn: 0, items: [], catDay: i.catDay });
+    const o = m[i.cat] || (m[i.cat] = { cat: i.cat, n: 0, A: 0, B: 0, C: 0, X: 0, cA: 0, cB: 0, cC: 0, dn: 0, inc: 0, items: [], catDay: i.catDay, catDayN: i.catDayN });
     o.n++; o[i.g === '—' ? 'X' : i.g]++;
     if (i.cg && i.cg !== '—') o['c' + i.cg]++;
     if (i.down) o.dn++;
+    if (i.dayRate != null && !i.skip) o.inc++;
     o.items.push(i);
   }
   return Object.values(m).map(o => ({ ...o, ...tot(o.items) })).sort((a,b) => CAT_KEYS.indexOf(a.cat) - CAT_KEYS.indexOf(b.cat));
@@ -481,13 +494,14 @@ function renderSum(rows){
   const on2 = !!(CUR && toInt(CUR.end)), S2 = sumRows(rows);
   $('sumTitle').textContent = '依類別彙總（套用上方篩選）' + (on2 ? `　·　本期欄位為${rName(CUR.idx)}（截止 ${CUR.end}）` : '');
   const tr = o => `<td>${o.n}</td><td><span class="pill pA">${o.A}</span></td><td><span class="pill pB">${o.B}</span></td><td><span class="pill pC">${o.C}</span></td><td class="muted">${o.X||''}</td><td>${fmt(o.inQ)}</td><td>${fmt(o.pre)}</td><td>${pct(o.rate)}</td><td>${fmt(o.open)}</td>`
-    + (on2 ? `<td class="cur">${fmt(o.post)}</td><td class="cur">${fmt(o.cur)}</td><td class="cur">${pct(o.curRate)}</td><td class="cur muted">${o.catDay === undefined ? '' : pd(o.catDay)}</td>
+    + (on2 ? `<td class="cur">${fmt(o.post)}</td><td class="cur">${fmt(o.cur)}</td><td class="cur">${pct(o.curRate)}</td><td class="cur">${o.inc == null ? '' : o.inc}</td><td class="cur muted">${o.catDay === undefined ? '' : pd(o.catDay)}</td>
        <td class="cur"><span class="pill pA">${o.cA}</span></td><td class="cur"><span class="pill pB">${o.cB}</span></td><td class="cur"><span class="pill pC">${o.cC}</span></td><td class="cur" style="color:var(--c)">${o.dn || ''}</td>` : '');
   let html = '<thead><tr><th class="l">品牌</th><th class="l">類別</th><th>N / M</th><th>款數</th><th>前期 A</th><th>前期 B</th><th>前期 C</th><th>無入庫</th><th>入庫件數</th><th>前期銷量</th><th>類別總銷率</th><th>期初庫存量</th>'
-    + (on2 ? '<th class="cur">累計本期銷售件數</th><th class="cur">本期庫存</th><th class="cur">本期銷率</th><th class="cur">類別平均天銷率</th><th class="cur">本次 A</th><th class="cur">本次 B</th><th class="cur">本次 C</th><th class="cur">本次降級</th>' : '')
+    + (on2 ? '<th class="cur">累計本期銷售件數</th><th class="cur">本期庫存</th><th class="cur">本期銷率</th><th class="cur" title="上市天數達條件、加入本次分類的款數（類別平均天銷率只用這些款計算）">列入分類款數</th><th class="cur">類別平均天銷率</th><th class="cur">本次 A</th><th class="cur">本次 B</th><th class="cur">本次 C</th><th class="cur">本次降級</th>' : '')
     + '</tr></thead><tbody>';
   html += S2.map(o => { const t = thr1(o.cat); return `<tr><td class="l">${BU()}</td><td class="l">${catName(o.cat)}</td><td class="muted">${t.n} / ${t.m}</td>${tr(o)}</tr>`; }).join('');
   const all = { n: rows.length, A:0,B:0,C:0,X:0, cA:0,cB:0,cC:0, dn:0, ...tot(rows) };
+  all.inc = rows.filter(i => i.dayRate != null && !i.skip).length;
   rows.forEach(i => { all[i.g === '—' ? 'X' : i.g]++; if (i.cg && i.cg !== '—') all['c' + i.cg]++; if (i.down) all.dn++; });
   html += `</tbody><tfoot><tr><td class="l" colspan="3">合計</td>${tr(all)}</tr></tfoot>`;
   $('tS').innerHTML = html;
@@ -763,20 +777,20 @@ $('csv').addEventListener('click', () => {
   const L = lockOf(), on2 = !!(CUR && toInt(CUR.end)), rows = sortRows(last.rows.slice(), sortK, sortDir);
   const h1 = ['品牌','貨號','類別','入庫件數','前期銷量','前期銷率','類別總銷率','對比值','對比值分類','類別平均銷量','銷量提升','前期銷售分類','前期手動調整','期初庫存量'];
   const hist = L ? L.rounds.map((R, i) => `${rName(i).replace(/\s/g,'')}分類(~${R.end})`) : [];
-  const h2 = on2 ? ['本次','本次截止日','累計本期銷售件數','本期庫存','上市天數','上市天數暫估','本期銷率','天銷率','類別平均天銷率','天銷率對比值','上市天數條件','列入分類','天銷率分組','基準分類','本次分類','本次手動調整','本次降級'] : [];
+  const h2 = on2 ? ['本次','本次截止日','累計本期銷售件數','本期庫存','上市天數','上市天數暫估','本期銷率','天銷率','類別平均天銷率','天銷率對比值','上市天數條件','列入分類','區塊','天銷率分組','基準分類','本次分類','本次手動調整','本次降級'] : [];
   csv(`貨號明細_${last.tag}.csv`, h1.concat(on2 ? hist.slice(0, CUR.idx) : hist, h2), rows.map(i => {
     const r = [i.brand, i.c, catName(i.cat), i.inQ, i.pre, r4(i.rate), r4(i.catRate), r4(i.ratio), i.g0, i.catAvg == null ? '' : Math.round(i.catAvg*10)/10, i.up ? '是' : '', i.g, i.gMan ? '是(原' + i.gCalc + ')' : '', i.open];
     const hr = L ? L.rounds.map((R, k) => i.hist ? i.hist[k] : '') : [];
-    const r2 = on2 ? [rName(CUR.idx).replace(/\s/g,''), CUR.end, i.post, i.cur, i.days, i.daysEst ? '是' : '', r4(i.curRate), r6(i.dayRate), r6(i.catDay), r4(i.dayRatio), CUR.d2 > 0 ? '≥' + CUR.d2 : '不限', i.skip ? '否(維持前次)' : '是', i.dg, i.base, i.cg, i.cgMan ? '是(原' + i.cgCalc + ')' : '', i.down ? '是' : ''] : [];
+    const r2 = on2 ? [rName(CUR.idx).replace(/\s/g,''), CUR.end, i.post, i.cur, i.days, i.daysEst ? '是' : '', r4(i.curRate), r6(i.dayRate), r6(i.catDay), r4(i.dayRatio), CUR.d2 > 0 ? '≥' + CUR.d2 : '不限', i.skip ? '否(維持前次)' : '是', i.sec === 1 ? '建議調整分組' : '未達上市天數或建議不變', i.dg, i.base, i.cg, i.cgMan ? '是(原' + i.cgCalc + ')' : '', i.down ? '是' : ''] : [];
     return r.concat(on2 ? hr.slice(0, CUR.idx) : hr, r2);
   }));
 });
 $('csv2').addEventListener('click', () => {
   const on2 = !!(CUR && toInt(CUR.end));
-  const h = ['品牌','類別','N','M','款數','前期A','前期B','前期C','無入庫','入庫件數','前期銷量','類別總銷率','期初庫存量'].concat(on2 ? ['累計本期銷售件數','本期庫存','本期銷率','類別平均天銷率','本次A','本次B','本次C','本次降級'] : []);
+  const h = ['品牌','類別','N','M','款數','前期A','前期B','前期C','無入庫','入庫件數','前期銷量','類別總銷率','期初庫存量'].concat(on2 ? ['累計本期銷售件數','本期庫存','本期銷率','列入分類款數','類別平均天銷率','本次A','本次B','本次C','本次降級'] : []);
   csv(`類別彙總_${last.tag}.csv`, h, last.sum.map(o => { const t = thr1(o.cat);
     const r = [BU(), catName(o.cat), t.n, t.m, o.n, o.A, o.B, o.C, o.X, o.inQ, o.pre, r4(o.rate), o.open];
-    return on2 ? r.concat([o.post, o.cur, r4(o.curRate), r6(o.catDay), o.cA, o.cB, o.cC, o.dn]) : r; }));
+    return on2 ? r.concat([o.post, o.cur, r4(o.curRate), o.inc, r6(o.catDay), o.cA, o.cB, o.cC, o.dn]) : r; }));
 });
 $('csv3').addEventListener('click', () => csv(`本期分組總覽_${BU()}.csv`, ['次別','截止日','本期N','本期M','上市天數條件','A','B','C','本次降級款數','累計降級','累計本期銷售件數','本期銷率','狀態'],
   last.rounds.map(o => [o.name, o.end, o.n2, o.m2, o.d2 === '' ? '' : o.d2 > 0 ? '≥' + o.d2 : '不限', o.A, o.B, o.C, o.dn, o.dt, o.post, o.rate === '' ? '' : r4(o.rate), o.state === '🔒' ? '已鎖定' : o.state])));
