@@ -235,7 +235,7 @@ const pd = v => v == null ? '—' : (v * 100).toFixed(2) + '%';
 const rx = v => v == null ? '—' : v.toFixed(3);
 const rx2 = v => v == null ? '—' : v.toFixed(2);
 const r4 = v => v == null ? '' : Math.round(v * 10000) / 10000;
-const r2 = v => v == null ? '' : Math.round(v * 100) / 100;
+const rd2 = v => v == null ? '' : Math.round(v * 100) / 100;
 const r6 = v => v == null ? '' : Math.round(v * 1e6) / 1e6;
 const ymd = i => { const s = String(i); return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8); };
 const toInt = s => parseInt(String(s || '').replace(/-/g,''), 10) || 0;
@@ -862,7 +862,7 @@ $('csv').addEventListener('click', () => {
   csv(`貨號明細_${last.tag}.csv`, h1.concat(on2 ? hist.slice(0, CUR.idx) : hist, h2), rows.map(i => {
     const r = [i.brand, i.c, catName(i.cat), i.inQ, i.pre, r4(i.rate), r4(i.catRate), r4(i.ratio), i.g0, i.catAvg == null ? '' : Math.round(i.catAvg*10)/10, i.up ? '是' : '', i.g, i.gMan ? '是(原' + i.gCalc + ')' : '', i.open];
     const hr = L ? L.rounds.map((R, k) => i.hist ? i.hist[k] : '') : [];
-    const r2 = on2 ? [rName(CUR.idx).replace(/\s/g,''), CUR.end, i.post, i.cur, i.tot, r4(i.totRate), i.days, i.daysEst ? '是' : '', r4(i.curRate), r6(i.dayRate), r6(i.catDay), r2(i.dayRatio), CUR.d2 > 0 ? '≥' + CUR.d2 : '不限', i.skip ? '否(維持前次)' : '是', i.sec === 1 ? '建議調整分組' : '未達上市天數或建議不變', i.dg, i.base, i.cg, i.cgMan ? '是(原' + i.cgCalc + ')' : '', i.down ? '是' : ''] : [];
+    const r2 = on2 ? [rName(CUR.idx).replace(/\s/g,''), CUR.end, i.post, i.cur, i.tot, r4(i.totRate), i.days, i.daysEst ? '是' : '', r4(i.curRate), r6(i.dayRate), r6(i.catDay), rd2(i.dayRatio), CUR.d2 > 0 ? '≥' + CUR.d2 : '不限', i.skip ? '否(維持前次)' : '是', i.sec === 1 ? '建議調整分組' : '未達上市天數或建議不變', i.dg, i.base, i.cg, i.cgMan ? '是(原' + i.cgCalc + ')' : '', i.down ? '是' : ''] : [];
     return r.concat(on2 ? hr.slice(0, CUR.idx) : hr, r2);
   }));
 });
