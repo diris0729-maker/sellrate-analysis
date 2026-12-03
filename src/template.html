@@ -106,6 +106,10 @@ td.hist{background:var(--surface2)}
 tr.sec td{position:sticky;left:0;background:var(--surface2);font-weight:700;text-align:left;padding:8px 10px;border-top:2px solid var(--line)}
 tr.sec td .sub{font-weight:400;margin-left:8px}
 tr.skip td{color:var(--muted)}
+#tD thead tr.grp th{top:0;padding:4px 10px;font-size:12px;text-align:center;border-left:2px solid var(--surface);color:var(--accent)}
+#tD thead tr.grp th:hover{background:var(--accent-soft)}
+#tD thead tr.grp th.gb{position:sticky;left:0;z-index:4;cursor:default;color:var(--muted)}
+#tD thead tr.grp th.gcur{background:var(--accent-soft)}
 select.ovr{font-size:12px;font-weight:700;padding:1px 4px;border-radius:999px;cursor:pointer}
 select.ovr.gA{color:var(--a);background:var(--a-bg);border-color:transparent}
 select.ovr.gB{color:var(--b);background:var(--b-bg);border-color:transparent}
@@ -439,11 +443,32 @@ function ovrSel(kind, c, val, calc, man){
     + `</select>${man ? ` <span class="sub" style="color:var(--accent)" title="系統計算為 ${calc}">✎ 原 ${calc}</span>` : ''}`;
 }
 const manTag = calc => ` <span class="sub" style="color:var(--accent)" title="鎖定前手動調整，系統計算為 ${calc}">✎ 原 ${calc}</span>`;
+// ---------- 欄位群組收合 ----------
+const GRP = { pre: { name: '前期', keep: ['g'] }, hist: { name: '歷次分類', keep: [] }, cur: { name: '本期', keep: ['cg'] } };
+let COLGRP = loadObj('sellrate-colgrp-v1', {});   // { pre: true } ＝ 該群已收合
+const grpOf = k => ['brand', 'c', 'cat'].includes(k) ? null : /^h[0-9]+$/.test(k) ? 'hist' : COLS1.some(c => c[0] === k) ? 'pre' : 'cur';
+// 收合時保留的欄：前期留「前期銷售分類」，歷次分類留最近一次，本期留「本次分類」
+const colShown = (k, idx) => { const g = grpOf(k); if (!g || !COLGRP[g]) return true; return g === 'hist' ? k === 'h' + (idx - 1) : GRP[g].keep.includes(k); };
+function grpRow(COLS, vis){
+  const order = [], cnt = {}, all = {};
+  COLS.forEach(([k], j) => { const g = grpOf(k) || 'base'; if (!order.includes(g)) order.push(g); all[g] = (all[g] || 0) + 1; if (vis[j]) cnt[g] = (cnt[g] || 0) + 1; });
+  return '<tr class="grp">' + order.map(g => g === 'base' ? `<th class="gb" colspan="${cnt[g]}">點群組名稱可收合／展開</th>` : g === 'hist' && all[g] === 1 ? `<th class="gb" style="position:static" colspan="1">${GRP[g].name}</th>`
+    : `<th colspan="${cnt[g] || 1}" data-grp="${g}" class="${g === 'cur' ? 'gcur' : ''}" title="點擊${COLGRP[g] ? '展開' : '收合'}「${GRP[g].name}」欄位">${COLGRP[g] ? '▸' : '▾'} ${GRP[g].name}${COLGRP[g] ? `（已收合 ${all[g] - (cnt[g] || 0)} 欄）` : ''}</th>`).join('') + '</tr>';
+}
+function applyColHide(vis){
+  const t = $('tD');
+  for (const tr of t.rows) {
+    if (tr.classList.contains('grp') || tr.classList.contains('sec')) continue;
+    let j = 0; for (const c of tr.cells) { if (c.colSpan === 1 && !vis[j]) c.style.display = 'none'; j += c.colSpan; }
+  }
+  const g = t.querySelector('tr.grp'); if (g) { const h = g.offsetHeight; t.querySelectorAll('thead tr.hd th').forEach(th => th.style.top = h + 'px'); }
+}
 function renderDetail(rows){
   const L = lockOf(), on2 = !!(CUR && toInt(CUR.end)), COLS = on2 ? COLS1.concat(cols2()) : COLS1;
   if (!COLS.some(c => c[0] === sortK)) { sortK = 'c'; sortDir = 1; }
   sortRows(rows, sortK, sortDir);
-  const head = '<thead><tr>' + COLS.map(([k,t,a]) => `<th class="${a||''}" data-k="${k}"${defOf(k) ? ` title="${esc(defOf(k))}"` : ''}>${t}${sortK===k?`<span class="ar">${sortDir>0?'▲':'▼'}</span>`:''}</th>`).join('') + '</tr></thead>';
+  const vis = COLS.map(([k]) => colShown(k, on2 ? CUR.idx : 0)), nVis = vis.filter(Boolean).length;
+  const head = '<thead>' + grpRow(COLS, vis) + '<tr class="hd">' + COLS.map(([k,t,a]) => `<th class="${a||''}" data-k="${k}"${defOf(k) ? ` title="${esc(defOf(k))}"` : ''}>${t}${sortK===k?`<span class="ar">${sortDir>0?'▲':'▼'}</span>`:''}</th>`).join('') + '</tr></thead>';
   const rowHtml = i => {
     let h = `<tr${on2 && i.skip ? ' class="skip"' : ''}><td class="l s0">${i.brand}</td><td class="l s1">${esc(i.c)}${i.noInv?' <span class="muted" title="無入庫紀錄">*</span>':''}</td><td class="l">${catName(i.cat)}</td>
       <td>${fmt(i.inQ)}</td><td class="${i.pre<0?'neg':''}">${fmt(i.pre)}</td><td>${pct(i.rate)}</td>
@@ -465,7 +490,7 @@ function renderDetail(rows){
   };
   let body;
   if (on2) {
-    const sec = (n, title, sub) => { const rs = rows.filter(i => i.sec === n); return `<tr class="sec"><td colspan="${COLS.length}">${title}（${rs.length.toLocaleString()} 款）<span class="sub muted">${sub}</span></td></tr>` + rs.map(rowHtml).join(''); };
+    const sec = (n, title, sub) => { const rs = rows.filter(i => i.sec === n); return `<tr class="sec"><td colspan="${nVis}">${title}（${rs.length.toLocaleString()} 款）<span class="sub muted">${sub}</span></td></tr>` + rs.map(rowHtml).join(''); };
     const base = CUR.idx ? rName(CUR.idx - 1) : '前期';
     body = sec(1, '① 建議調整分組', `上市天數達條件、系統建議與${base}分類不同的款`)
       + sec(2, '② 未達上市天數及建議不變', `${CUR.d2 > 0 ? `上市天數未達 ${CUR.d2} 天（不分類，維持${base}分類），以及` : ''}系統建議與${base}分類相同的款`);
@@ -474,6 +499,7 @@ function renderDetail(rows){
   let foot = `<tfoot><tr><td class="l s0" colspan="3">合計 ${rows.length.toLocaleString()} 款</td><td>${fmt(t.inQ)}</td><td>${fmt(t.pre)}</td><td>${pct(t.rate)}</td><td></td><td></td><td></td><td></td><td></td><td>${fmt(t.open)}</td>`;
   if (on2) foot += '<td></td>'.repeat(CUR.idx) + `<td>${fmt(t.post)}</td><td>${fmt(t.cur)}</td><td></td><td>${pct(t.curRate)}</td><td></td><td></td><td></td><td></td><td></td>`;
   $('tD').innerHTML = head + '<tbody>' + body + '</tbody>' + foot + '</tr></tfoot>';
+  applyColHide(vis);
   $('cnt').textContent = `共 ${rows.length.toLocaleString()} 款` + (on2 ? `　·　目前顯示：${rName(CUR.idx)}（截止 ${CUR.end}）${CUR.locked ? ' 🔒' : '・編輯中'}` : '');
 }
 
@@ -743,6 +769,8 @@ $('tR').addEventListener('click', e => {
 $('fQ').addEventListener('input', render);
 function keepScroll(fn){ const box = document.querySelector('#v-detail .tbl'), t = box.scrollTop, l = box.scrollLeft; fn(); box.scrollTop = t; box.scrollLeft = l; }
 $('tD').addEventListener('click', e => {
+  const gth = e.target.closest('th[data-grp]');
+  if (gth) { const g = gth.dataset.grp; COLGRP[g] = !COLGRP[g]; saveObj('sellrate-colgrp-v1', COLGRP); keepScroll(() => renderDetail(last.rows.slice())); return; }
   const th = e.target.closest('th'); if (!th || !th.dataset.k) return;
   const k = th.dataset.k; if (sortK === k) sortDir = -sortDir; else { sortK = k; sortDir = NUMK.includes(k) ? -1 : 1; }
   renderDetail(last.rows.slice());
